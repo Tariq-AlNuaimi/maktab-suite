@@ -35,9 +35,10 @@ bundle ([screenshot](docs/screenshots/sso-launcher.png)).
 ## Bundles
 
 Turn bundles on with `COMPOSE_PROFILES` in `.env` (for example `office,comms`, or `all`).
-Optional Odoo add-ons for **contracts & subscriptions** and **field service** come from the
-Odoo Community Association: run `./scripts/odoo-addons.sh`, restart Odoo, then install
-them from Odoo's Apps screen.
+Optional Odoo add-ons for **contracts & subscriptions**, **field service**, **payroll** (Odoo
+Community Association) and **school & nursery** (OpenEduCat): run `./scripts/odoo-addons.sh`,
+restart Odoo, then install them from Odoo's Apps screen. **Thawani** online payments (cards
+and OmanNet) ship with the suite as an Odoo module: install _Payment Provider: Thawani_.
 
 | Bundle           | Apps                                                                                                                                        | Approx. RAM |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |

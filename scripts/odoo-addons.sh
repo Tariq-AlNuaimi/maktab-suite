@@ -1,8 +1,13 @@
 #!/bin/sh
-# Fetch optional Odoo Community add-ons from the Odoo Community Association (OCA,
-# AGPL-3.0) and make them available in Odoo's Apps screen:
+# Fetch optional open-source Odoo Community add-ons and make them available in
+# Odoo's Apps screen. From the Odoo Community Association (OCA):
 #   - Contracts & subscriptions: recurring invoices, renewals, terminations
 #   - Field service: work orders, routes, technicians, equipment, vehicles
+#   - Payroll: salary structures and rules, payslips, payslip batches, accounting
+# From OpenEduCat (LGPL-3.0):
+#   - School / nursery: students, parents, admissions, fees, classes, timetable,
+#     attendance, exams, library
+# The Thawani payment provider (payment_thawani) ships in this repo; nothing to fetch.
 #
 #   ./scripts/odoo-addons.sh          # fetch or update, then:
 #   docker compose restart odoo       # Odoo: Apps > Update Apps List > install
@@ -16,14 +21,16 @@ BRANCH="${ODOO_ADDONS_BRANCH:-19.0}"
 DIR=config/odoo/addons
 mkdir -p "$DIR/.src"
 
-fetch() {
-  repo=$1
-  shift
+# fetch_from <git url> <name> <module>...
+fetch_from() {
+  url=$1
+  repo=$2
+  shift 2
   src="$DIR/.src/$repo"
   if [ -d "$src/.git" ]; then
     git -C "$src" pull -q --ff-only
   else
-    git clone -q --depth 1 -b "$BRANCH" "https://github.com/OCA/$repo.git" "$src"
+    git clone -q --depth 1 -b "$BRANCH" "$url" "$src"
   fi
   for m in "$@"; do
     if [ -f "$src/$m/__manifest__.py" ]; then
@@ -33,6 +40,13 @@ fetch() {
     fi
   done
   echo "ok   $repo"
+}
+
+# fetch <OCA repo> <module>...
+fetch() {
+  repo=$1
+  shift
+  fetch_from "https://github.com/OCA/$repo.git" "$repo" "$@"
 }
 
 fetch contract \
@@ -50,5 +64,14 @@ fetch field-service \
   fieldservice_sale fieldservice_sale_recurring fieldservice_sale_stock fieldservice_size \
   fieldservice_skill fieldservice_stage_server_action fieldservice_stage_validation \
   fieldservice_stock fieldservice_timesheet fieldservice_vehicle
+
+fetch payroll \
+  payroll payroll_account
+
+fetch_from https://github.com/openeducat/openeducat_erp.git openeducat \
+  openeducat_core openeducat_activity openeducat_admission openeducat_assignment \
+  openeducat_attendance openeducat_classroom openeducat_erp openeducat_exam \
+  openeducat_facility openeducat_fees openeducat_library openeducat_parent \
+  openeducat_timetable
 
 echo "Now run: docker compose restart odoo"

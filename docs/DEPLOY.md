@@ -169,6 +169,30 @@ restore at least once (the README's **Operating it** section shows how).
 - [ ] Grist: only trusted users create documents, or enable gVisor.
 - [ ] Consider a Docker socket proxy for Traefik on high-security hosts.
 
+## 11. Optional: app hosting on a second server
+
+To deploy your own apps with one click (from Git, with automatic HTTPS), add
+[Coolify](https://github.com/coollabsio/coolify) (Apache-2.0) on a **separate**
+small server (2 vCPU / 2 GB is enough to start). Don't install it on the Maktab
+server: it takes over ports 80/443 and manages the host's Docker.
+
+1. Create the second server (Ubuntu LTS) and add DNS records `apps.example.om`
+   and `*.apps.example.om` pointing to its IP.
+2. On it, download Coolify's installer, read it, then run it:
+
+   ```sh
+   curl -fsSL https://cdn.coollabs.io/coolify/install.sh -o coolify-install.sh
+   less coolify-install.sh
+   sudo bash coolify-install.sh
+   ```
+
+3. Open `http://<second-server-ip>:8000`, create the admin account, then set the
+   instance domain to `https://apps.example.om` and the wildcard domain to
+   `https://*.apps.example.om`.
+
+Your Forgejo repositories (`git.example.om`) can be added as Git sources, so
+pushes deploy automatically.
+
 ## Troubleshooting
 
 | Symptom                               | Likely cause and fix                                                                                                         |
