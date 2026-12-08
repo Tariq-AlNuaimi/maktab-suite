@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in the suite's wiring, SSO, portal or scripts does not work
+labels: [bug]
+body:
+  - type: input
+    id: bundle
+    attributes:
+      label: Bundle and app
+      placeholder: "office / Nextcloud"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Output of `docker compose logs <service>`. Remove passwords, tokens and e-mail addresses first.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Host
+      placeholder: "Ubuntu 24.04, Docker 29, 16 GB RAM, IPv6 disabled"

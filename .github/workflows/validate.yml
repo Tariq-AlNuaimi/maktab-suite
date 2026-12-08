@@ -1,0 +1,32 @@
+name: validate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate a throwaway .env
+        run: ./scripts/init-env.sh
+      - name: Every bundle parses
+        run: |
+          for p in "" office comms productivity business creative ai all; do
+            echo "::group::profile '${p:-core}'"
+            COMPOSE_PROFILES="$p" docker compose config -q
+            echo "::endgroup::"
+          done
+      - name: Authentik blueprint is valid YAML
+        run: |
+          python3 - <<'PY'
+          import yaml
+          class L(yaml.SafeLoader): pass
+          L.add_multi_constructor("!", lambda l, s, n: None)
+          d = yaml.load(open("config/authentik/blueprints/maktab.yaml"), Loader=L)
+          assert d["entries"], "no entries"
+          print(len(d["entries"]), "blueprint entries")
+          PY
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh config/postgres/init-dbs.sh config/nextcloud/post-installation.sh

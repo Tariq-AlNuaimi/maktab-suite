@@ -8,4 +8,6 @@ window.BRAND = {
   // Optional: shown in the footer.
   owner: { ar: "فريقك", en: "Your organisation" },
   supportEmail: "",
+  // Footer "Source code & licences" link. Point it at your fork if you change the suite.
+  sourceUrl: "https://github.com/Tariq-AlNuaimi/maktab-suite",
 };

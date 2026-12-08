@@ -1,0 +1,30 @@
+name: App request
+description: Propose an open-source app to add to the suite
+labels: [app-request]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: App and repository URL
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: Licence (must be OSI-approved)
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What office need does it cover that the suite does not?
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: It has an official or well-maintained Docker image
+        - label: It can use PostgreSQL (or needs no database)
+        - label: It supports OIDC or header-based single sign-on

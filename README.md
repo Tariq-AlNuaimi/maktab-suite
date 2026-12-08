@@ -69,14 +69,14 @@ records for you.
 
 **First sign-in**
 
-| Where                                                                | User                                                                                                            | Password                                  |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `https://auth.DOMAIN` (SSO, every app behind the gateway)            | `akadmin`                                                                                                       | `AUTHENTIK_BOOTSTRAP_PASSWORD` in `.env`  |
-| `https://cloud.DOMAIN` (also has a **Log in with Authentik** button) | `admin`                                                                                                         | `NEXTCLOUD_ADMIN_PASSWORD`                |
-| `https://erp.DOMAIN`                                                 | create the first database in the web wizard; choose country **Oman** for the Omani chart of accounts and 5% VAT | —                                         |
-| `https://mailadmin.DOMAIN`                                           | `admin`                                                                                                         | printed in `docker compose logs stalwart` |
-| `https://survey.DOMAIN/admin`                                        | `admin`                                                                                                         | `LIMESURVEY_ADMIN_PASSWORD`               |
-| Chat, Tasks, Wiki, Sign, Help Desk, Design, AI                       | the first account you create becomes admin                                                                      | —                                         |
+| Where                                                                | User                                                                                                            | Password                                                                          |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `https://auth.DOMAIN` (SSO, every app behind the gateway)            | `akadmin`                                                                                                       | `AUTHENTIK_BOOTSTRAP_PASSWORD` in `.env`                                          |
+| `https://cloud.DOMAIN` (also has a **Log in with Authentik** button) | `admin`                                                                                                         | `NEXTCLOUD_ADMIN_PASSWORD`                                                        |
+| `https://erp.DOMAIN`                                                 | create the first database in the web wizard; choose country **Oman** for the Omani chart of accounts and 5% VAT | —                                                                                 |
+| `https://mailadmin.DOMAIN`                                           | `admin`                                                                                                         | `STALWART_ADMIN_PASSWORD`, then finish the setup wizard (IMAP/SMTP open after it) |
+| `https://survey.DOMAIN/admin`                                        | `admin`                                                                                                         | `LIMESURVEY_ADMIN_PASSWORD`                                                       |
+| Chat, Tasks, Wiki, Sign, Help Desk, Design, AI                       | the first account you create becomes admin                                                                      | —                                                                                 |
 
 Create users once in Authentik (**Admin → Directory → Users**). They can then use
 everything behind the gateway, and Drive via SSO.
@@ -91,11 +91,14 @@ Set `DOMAIN=maktab.localhost` and `COMPOSE_PROFILES=office`, then
 
 ## How sign-in works
 
-| Mode                                         | Apps                                                             | What the user sees                                                                                                                                     |
-| -------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI               | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login. |
-| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud)                   | A "Log in with Authentik" button. Nextcloud's desktop and mobile sync apps keep working.                                                               |
-| **App's own accounts**                       | Chat, Tasks, Wiki, Sign, Survey, ERP, Help Desk, Design, Webmail | Each app has its own login. Most support OIDC: add a provider in Authentik and connect it in the app's settings.                                       |
+| Mode                                         | Apps                                                                               | What the user sees                                                                                                                                                       |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI                                 | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login.                   |
+| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud) · Tasks (Vikunja) · Design (Penpot) | A sign-in button named after the suite. Nextcloud's desktop and mobile sync apps keep working.                                                                           |
+| **App's own accounts**                       | Chat, Wiki, Sign, Survey, ERP, Help Desk, Webmail                                  | Each app has its own login. Wiki.js and Odoo can use OIDC: add a provider in Authentik, then connect it in the app's admin settings. Mattermost Team Edition has no SSO. |
+
+OIDC sign-in needs a real domain: the apps fetch `https://auth.DOMAIN` from inside
+their containers, which cannot work with `*.localhost`.
 
 To put any app behind the gateway, add one label to its router:
 `traefik.http.routers.<name>.middlewares=sso@docker`. Apps with mobile or
@@ -159,6 +162,11 @@ portal/                   static bilingual portal (edit brand.js / apps.js to re
 scripts/                  init-env.sh, backup.sh
 docs/APPS.md              app map, licences, roadmap
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as
+described in [SECURITY.md](SECURITY.md).
 
 ## Licence
 

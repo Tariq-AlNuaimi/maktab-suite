@@ -66,6 +66,7 @@
   var q = document.getElementById("q");
 
   document.getElementById("signin").href = authUrl;
+  if (window.BRAND.sourceUrl) document.getElementById("source-link").href = window.BRAND.sourceUrl;
   document.getElementById("open-library").href = authUrl + "if/user/#/library";
 
   function el(tag, cls, text) {
