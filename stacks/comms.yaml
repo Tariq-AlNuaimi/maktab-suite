@@ -158,6 +158,16 @@ services:
     image: ${ELEMENT_IMAGE}
     restart: unless-stopped
     profiles: [comms, all]
+    # The image's own check calls "localhost", which is ::1 on IPv6 hosts, while
+    # this nginx listens on IPv4 only (see default.conf.template).
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://127.0.0.1:$${ELEMENT_WEB_PORT}/config.json",
+        ]
+      interval: 30s
+      start_period: 10s
     environment:
       DOMAIN: ${DOMAIN}
       SUITE_NAME: ${SUITE_NAME}
