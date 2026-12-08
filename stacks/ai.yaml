@@ -46,7 +46,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.ai.rule=Host(`ai.${DOMAIN}`)
       - traefik.http.routers.ai.entrypoints=websecure
-      - traefik.http.routers.ai.middlewares=authentik@docker
+      - traefik.http.routers.ai.middlewares=sso@docker
       - traefik.http.services.ai.loadbalancer.server.port=3001
 
 volumes:

@@ -85,7 +85,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.pdf.rule=Host(`pdf.${DOMAIN}`)
       - traefik.http.routers.pdf.entrypoints=websecure
-      - traefik.http.routers.pdf.middlewares=authentik@docker
+      - traefik.http.routers.pdf.middlewares=sso@docker
       - traefik.http.services.pdf.loadbalancer.server.port=8080
 
   grist:
@@ -110,7 +110,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.records.rule=Host(`records.${DOMAIN}`)
       - traefik.http.routers.records.entrypoints=websecure
-      - traefik.http.routers.records.middlewares=authentik@docker
+      - traefik.http.routers.records.middlewares=sso@docker
       - traefik.http.services.records.loadbalancer.server.port=8484
 
   drawio:
@@ -121,7 +121,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.diagrams.rule=Host(`diagrams.${DOMAIN}`)
       - traefik.http.routers.diagrams.entrypoints=websecure
-      - traefik.http.routers.diagrams.middlewares=authentik@docker
+      - traefik.http.routers.diagrams.middlewares=sso@docker
       - traefik.http.services.diagrams.loadbalancer.server.port=8080
 
   excalidraw:
@@ -132,7 +132,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.whiteboard.rule=Host(`whiteboard.${DOMAIN}`)
       - traefik.http.routers.whiteboard.entrypoints=websecure
-      - traefik.http.routers.whiteboard.middlewares=authentik@docker
+      - traefik.http.routers.whiteboard.middlewares=sso@docker
       - traefik.http.services.whiteboard.loadbalancer.server.port=80
 
 volumes:

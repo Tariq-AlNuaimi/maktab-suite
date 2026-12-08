@@ -40,7 +40,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.mailadmin.rule=Host(`mailadmin.${DOMAIN}`)
       - traefik.http.routers.mailadmin.entrypoints=websecure
-      - traefik.http.routers.mailadmin.middlewares=authentik@docker
+      - traefik.http.routers.mailadmin.middlewares=sso@docker
       - traefik.http.services.mailadmin.loadbalancer.server.port=8080
 
   roundcube:

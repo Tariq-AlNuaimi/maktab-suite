@@ -98,7 +98,7 @@ Set `DOMAIN=maktab.localhost` and `COMPOSE_PROFILES=office`, then
 | **App's own accounts**                       | Chat, Tasks, Wiki, Sign, Survey, ERP, Help Desk, Design, Webmail | Each app has its own login. Most support OIDC: add a provider in Authentik and connect it in the app's settings.                                       |
 
 To put any app behind the gateway, add one label to its router:
-`traefik.http.routers.<name>.middlewares=authentik@docker`. Apps with mobile or
+`traefik.http.routers.<name>.middlewares=sso@docker`. Apps with mobile or
 desktop clients (Nextcloud, Mattermost, mail) are deliberately not behind the
 gateway, because it would break those clients.
 

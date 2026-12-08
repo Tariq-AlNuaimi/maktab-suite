@@ -128,10 +128,18 @@ services:
       - traefik.http.routers.auth.rule=Host(`auth.${DOMAIN}`)
       - traefik.http.routers.auth.entrypoints=websecure
       - traefik.http.services.auth.loadbalancer.server.port=9000
-      # Forward-auth middleware: put `authentik@docker` on any router to require SSO.
+      # Forward-auth: put `sso@docker` on any router to require SSO (defined below).
       - traefik.http.middlewares.authentik.forwardauth.address=http://authentik-server:9000/outpost.goauthentik.io/auth/traefik
       - traefik.http.middlewares.authentik.forwardauth.trustForwardHeader=true
       - traefik.http.middlewares.authentik.forwardauth.authResponseHeaders=X-authentik-username,X-authentik-groups,X-authentik-email,X-authentik-name,X-authentik-uid
+      # Strip any client-sent identity headers first, so an app that trusts them (Grist)
+      # can never receive a spoofed value. Routers use the `sso` chain, not `authentik`.
+      - traefik.http.middlewares.strip-identity.headers.customrequestheaders.X-authentik-username=
+      - traefik.http.middlewares.strip-identity.headers.customrequestheaders.X-authentik-groups=
+      - traefik.http.middlewares.strip-identity.headers.customrequestheaders.X-authentik-email=
+      - traefik.http.middlewares.strip-identity.headers.customrequestheaders.X-authentik-name=
+      - traefik.http.middlewares.strip-identity.headers.customrequestheaders.X-authentik-uid=
+      - traefik.http.middlewares.sso.chain.middlewares=strip-identity,authentik
       # every protected host also needs the outpost callback path
       - traefik.http.routers.auth-outpost.rule=HostRegexp(`^.+\.${DOMAIN}$$`) && PathPrefix(`/outpost.goauthentik.io/`)
       - traefik.http.routers.auth-outpost.entrypoints=websecure
