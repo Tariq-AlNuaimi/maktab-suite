@@ -61,10 +61,14 @@ apps.
 
 ## Not included yet (roadmap)
 
-| Capability                                    | Candidate open-source project                                    | Why it is not in v1                                                        |
-| --------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Online payments (Thawani, cards)              | Odoo payment providers / a custom module                         | Thawani has no open-source Odoo connector; it needs a small custom module. |
-| Subscription billing for selling the suite    | [Lago](https://github.com/getlago/lago) (AGPL-3.0)               | Only needed if you resell the suite as SaaS.                               |
-| Games                                         | [Lichess](https://github.com/lichess-org/lila) (AGPL-3.0)        | Heavy to self-host; link to lichess.org instead.                           |
-| Shifts / field service / property / childcare | Odoo Community community modules ([OCA](https://github.com/OCA)) | Install per need from inside Odoo.                                         |
-| Cap table                                     | —                                                                | No mature open-source option.                                              |
+| Capability                                            | Candidate open-source project                                 | Why it is not in v1                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Online payments (Thawani, cards)                      | Odoo payment providers / a custom module                      | Thawani has no open-source Odoo connector; it needs a small custom module. |
+| Subscription billing for selling the suite            | [Lago](https://github.com/getlago/lago) (AGPL-3.0)            | Only needed if you resell the suite as SaaS.                               |
+| Contract management (beyond e-signature)              | Odoo Community modules ([OCA](https://github.com/OCA))        | Sign covers signing; renewal tracking needs an OCA module.                 |
+| Shifts / field service / property / childcare / legal | Odoo Community modules ([OCA](https://github.com/OCA))        | Install per need from inside Odoo.                                         |
+| Developer platform (host your own apps)               | [Coolify](https://github.com/coollabsio/coolify) (Apache-2.0) | A separate product; add only if you need it.                               |
+| Cap table                                             | —                                                             | No mature open-source option.                                              |
+
+Games: the portal links to Lichess (chess) and Lidraughts (checkers) on the web,
+and to open-source desktop games for backgammon, solitaire and sudoku.

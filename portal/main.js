@@ -15,7 +15,8 @@
       search: "بحث",
       searchPh: "ابحث عن تطبيق…",
       noResults: "لا توجد تطبيقات مطابقة.",
-      builtOn: "مبني على مشاريع مفتوحة المصدر — الأسماء والعلامات التجارية تعود لأصحابها.",
+      builtOn:
+        "مبني على مشاريع مفتوحة المصدر — الأسماء والعلامات التجارية تعود لأصحابها.",
       source: "الشيفرة المصدرية والتراخيص",
       open: "فتح",
       download: "تنزيل",
@@ -38,7 +39,8 @@
       search: "Search",
       searchPh: "Search apps…",
       noResults: "No apps match your search.",
-      builtOn: "Built on open-source projects — names and trademarks belong to their owners.",
+      builtOn:
+        "Built on open-source projects — names and trademarks belong to their owners.",
       source: "Source code & licences",
       open: "Open",
       download: "Download",
@@ -58,7 +60,13 @@
   }
   var authUrl = base + "auth." + host + "/";
 
-  var state = { lang: localStorage.getItem("lang") || "ar", cat: "all", q: "" };
+  var saved = null;
+  try {
+    saved = localStorage.getItem("lang");
+  } catch (e) {
+    saved = null;
+  }
+  var state = { lang: saved || "ar", cat: "all", q: "" };
   var grid = document.getElementById("grid");
   var tabs = document.getElementById("tabs");
   var empty = document.getElementById("empty");
@@ -66,7 +74,8 @@
   var q = document.getElementById("q");
 
   document.getElementById("signin").href = authUrl;
-  if (window.BRAND.sourceUrl) document.getElementById("source-link").href = window.BRAND.sourceUrl;
+  if (window.BRAND.sourceUrl)
+    document.getElementById("source-link").href = window.BRAND.sourceUrl;
   document.getElementById("open-library").href = authUrl + "if/user/#/library";
 
   function el(tag, cls, text) {
@@ -95,7 +104,13 @@
   function matches(a) {
     if (state.cat !== "all" && a.cat !== state.cat) return false;
     if (!state.q) return true;
-    var hay = (a.ar.join(" ") + " " + a.en.join(" ") + " " + a.engine).toLowerCase();
+    var hay = (
+      a.ar.join(" ") +
+      " " +
+      a.en.join(" ") +
+      " " +
+      a.engine
+    ).toLowerCase();
     return hay.indexOf(state.q) !== -1;
   }
 
@@ -109,7 +124,11 @@
       card.href = appUrl(a);
       card.target = "_blank";
       card.rel = "noopener";
-      var icon = el("span", "icon", a[state.lang][0].replace(/^ال/, "").charAt(0));
+      var icon = el(
+        "span",
+        "icon",
+        a[state.lang][0].replace(/^ال/, "").charAt(0),
+      );
       icon.setAttribute("data-cat", a.cat);
       icon.setAttribute("aria-hidden", "true");
       var body = el("span", "card-body");
@@ -121,7 +140,9 @@
       body.appendChild(meta);
       card.appendChild(icon);
       card.appendChild(body);
-      card.appendChild(el("span", "card-cta", a.href ? t.download : t.open));
+      card.appendChild(
+        el("span", "card-cta", a.href && !a.web ? t.download : t.open),
+      );
       li.appendChild(card);
       grid.appendChild(li);
     });
@@ -151,7 +172,11 @@
 
   document.getElementById("lang-toggle").addEventListener("click", function () {
     state.lang = state.lang === "ar" ? "en" : "ar";
-    localStorage.setItem("lang", state.lang);
+    try {
+      localStorage.setItem("lang", state.lang);
+    } catch (e) {
+      /* storage unavailable: language just is not remembered */
+    }
     applyLang();
   });
   q.addEventListener("input", function () {
