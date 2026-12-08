@@ -1,0 +1,74 @@
+# Dev bundle: Forgejo — Git hosting, code review, issues, package registry and
+# CI (Forgejo Actions). Sign-in through the suite's SSO; push over HTTPS or SSH (port 2222).
+
+services:
+  forgejo:
+    image: ${FORGEJO_IMAGE}
+    restart: unless-stopped
+    profiles: [dev, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      FORGEJO__database__DB_TYPE: postgres
+      FORGEJO__database__HOST: postgres:5432
+      FORGEJO__database__NAME: forgejo
+      FORGEJO__database__USER: forgejo
+      FORGEJO__database__PASSWD: ${DB_PASS_FORGEJO}
+      FORGEJO__server__DOMAIN: git.${DOMAIN}
+      FORGEJO__server__ROOT_URL: https://git.${DOMAIN}/
+      FORGEJO__server__SSH_DOMAIN: git.${DOMAIN}
+      FORGEJO__server__SSH_PORT: "2222"
+      # listen on IPv4 only: the default also binds [::], which fails on IPv6-disabled hosts
+      FORGEJO__server__HTTP_ADDR: 0.0.0.0
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__security__SECRET_KEY: ${FORGEJO_SECRET_KEY}
+      FORGEJO__security__INTERNAL_TOKEN: ${FORGEJO_INTERNAL_TOKEN}
+      # accounts come from the suite's SSO; no open sign-up form
+      FORGEJO__service__DISABLE_REGISTRATION: "false"
+      FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
+      FORGEJO__oauth2_client__USERNAME: nickname
+      FORGEJO__oauth2_client__ACCOUNT_LINKING: auto
+      FORGEJO__actions__ENABLED: "true"
+      FORGEJO__time__DEFAULT_UI_LOCATION: ${TZ}
+    volumes:
+      - forgejo:/data
+    ports:
+      - "2222:22"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.git.rule=Host(`git.${DOMAIN}`)
+      - traefik.http.routers.git.entrypoints=websecure
+      - traefik.http.services.git.loadbalancer.server.port=3000
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/healthz | grep -q pass"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # One-shot: creates the admin account and connects the suite's SSO (idempotent).
+  forgejo-setup:
+    image: ${FORGEJO_IMAGE}
+    restart: "no"
+    profiles: [dev, all]
+    depends_on:
+      forgejo:
+        condition: service_healthy
+    user: "1000:1000"
+    environment:
+      DOMAIN: ${DOMAIN}
+      SUITE_NAME: ${SUITE_NAME}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      FORGEJO_ADMIN_PASSWORD: ${FORGEJO_ADMIN_PASSWORD}
+      FORGEJO_OIDC_CLIENT_SECRET: ${FORGEJO_OIDC_CLIENT_SECRET}
+    volumes:
+      - forgejo:/data
+      - ./config/forgejo/setup.sh:/setup.sh:ro
+    entrypoint: ["sh", "/setup.sh"]
+
+volumes:
+  forgejo:

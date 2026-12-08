@@ -22,6 +22,7 @@ x-authentik-env: &authentik-env
   NEXTCLOUD_OIDC_CLIENT_SECRET: ${NEXTCLOUD_OIDC_CLIENT_SECRET}
   PENPOT_OIDC_CLIENT_SECRET: ${PENPOT_OIDC_CLIENT_SECRET}
   VIKUNJA_OIDC_CLIENT_SECRET: ${VIKUNJA_OIDC_CLIENT_SECRET}
+  FORGEJO_OIDC_CLIENT_SECRET: ${FORGEJO_OIDC_CLIENT_SECRET}
 
 services:
   traefik:
@@ -87,6 +88,7 @@ services:
       DB_PASS_ODOO: ${DB_PASS_ODOO}
       DB_PASS_CHATWOOT: ${DB_PASS_CHATWOOT}
       DB_PASS_PENPOT: ${DB_PASS_PENPOT}
+      DB_PASS_FORGEJO: ${DB_PASS_FORGEJO}
     volumes:
       - ./config/postgres/init-dbs.sh:/init-dbs.sh:ro
     entrypoint: ["sh", "/init-dbs.sh"]

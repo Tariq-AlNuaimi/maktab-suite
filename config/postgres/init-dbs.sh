@@ -37,6 +37,7 @@ ensure limesurvey "${DB_PASS_LIMESURVEY:-}"
 ensure odoo       "${DB_PASS_ODOO:-}" CREATEDB
 ensure chatwoot   "${DB_PASS_CHATWOOT:-}"
 ensure penpot     "${DB_PASS_PENPOT:-}"
+ensure forgejo    "${DB_PASS_FORGEJO:-}"
 
 # Chatwoot's schema enables these extensions; creating them needs a superuser,
 # so do it here (its own role cannot).

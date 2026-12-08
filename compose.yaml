@@ -17,3 +17,5 @@ include:
     project_directory: .
   - path: stacks/ai.yaml
     project_directory: .
+  - path: stacks/dev.yaml
+    project_directory: .
