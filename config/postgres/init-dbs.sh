@@ -20,7 +20,10 @@ SQL
   # Odoo manages its own databases (needs CREATEDB, must not own a pre-made one)
   if [ "$app" != "odoo" ]; then
     if ! psql -tAq -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$app'" | grep -q 1; then
-      psql -v ON_ERROR_STOP=1 -q -d postgres -c "CREATE DATABASE \"$app\" OWNER \"$app\""
+      # Synapse refuses a database whose collation is not C
+      opts=""
+      [ "$app" = "synapse" ] && opts="TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'"
+      psql -v ON_ERROR_STOP=1 -q -d postgres -c "CREATE DATABASE \"$app\" OWNER \"$app\" $opts"
     fi
   fi
   echo "ok   $app"
@@ -29,7 +32,7 @@ SQL
 ensure authentik  "${DB_PASS_AUTHENTIK:-}"
 ensure nextcloud  "${DB_PASS_NEXTCLOUD:-}"
 ensure roundcube  "${DB_PASS_ROUNDCUBE:-}"
-ensure mattermost "${DB_PASS_MATTERMOST:-}"
+ensure synapse    "${DB_PASS_SYNAPSE:-}"
 ensure docuseal   "${DB_PASS_DOCUSEAL:-}"
 ensure vikunja    "${DB_PASS_VIKUNJA:-}"
 ensure wikijs     "${DB_PASS_WIKIJS:-}"

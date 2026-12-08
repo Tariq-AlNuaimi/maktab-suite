@@ -1,5 +1,5 @@
 # Communication bundle: Mail server (Stalwart) + Webmail (Roundcube),
-# Meet (Jitsi), Chat (Mattermost), Sign (DocuSeal).
+# Meet (Jitsi), Chat (Matrix: Synapse + Element), Sign (DocuSeal).
 
 x-jitsi-env: &jitsi-env
   TZ: ${TZ}
@@ -122,33 +122,54 @@ services:
       - "10000:10000/udp"
     depends_on: [jitsi-prosody]
 
-  # ---- Chat (Mattermost Team Edition) -------------------------------------
-  mattermost:
-    image: ${MATTERMOST_IMAGE}
+  # ---- Chat (Matrix: Synapse server + Element web app) ---------------------
+  # Accounts come from the suite's SSO. User IDs look like @name:DOMAIN; the portal
+  # serves /.well-known/matrix/* so other Matrix servers and apps find matrix.DOMAIN.
+  synapse:
+    image: ${SYNAPSE_IMAGE}
     restart: unless-stopped
     profiles: [comms, all]
     depends_on:
       db-init:
         condition: service_completed_successfully
     environment:
+      DOMAIN: ${DOMAIN}
+      SUITE_NAME: ${SUITE_NAME}
+      DB_PASS_SYNAPSE: ${DB_PASS_SYNAPSE}
+      SYNAPSE_REGISTRATION_SECRET: ${SYNAPSE_REGISTRATION_SECRET}
+      SYNAPSE_MACAROON_SECRET: ${SYNAPSE_MACAROON_SECRET}
+      SYNAPSE_FORM_SECRET: ${SYNAPSE_FORM_SECRET}
+      MATRIX_OIDC_CLIENT_SECRET: ${MATRIX_OIDC_CLIENT_SECRET}
+      MATRIX_OIDC_ISSUER: https://auth.${DOMAIN}/application/o/chat/
       TZ: ${TZ}
-      MM_SQLSETTINGS_DRIVERNAME: postgres
-      MM_SQLSETTINGS_DATASOURCE: postgres://mattermost:${DB_PASS_MATTERMOST}@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
-      MM_SERVICESETTINGS_SITEURL: https://chat.${DOMAIN}
-      MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE: ar
-      MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE: ar
-      MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
-      # No SSO: Mattermost 11 Team Edition dropped GitLab/OpenID sign-in (paid editions only).
     volumes:
-      - mattermost-config:/mattermost/config
-      - mattermost-data:/mattermost/data
-      - mattermost-plugins:/mattermost/plugins
-      - mattermost-client-plugins:/mattermost/client/plugins
+      - synapse:/data
+      - ./config/synapse/homeserver.yaml.template:/config/homeserver.yaml.template:ro
+      - ./config/synapse/start.sh:/config/start.sh:ro
+    entrypoint: ["sh", "/config/start.sh"]
+    labels:
+      - traefik.enable=true
+      # the admin API stays internal (use it with `docker compose exec synapse ...`)
+      - traefik.http.routers.matrix.rule=Host(`matrix.${DOMAIN}`) && !PathPrefix(`/_synapse/admin`)
+      - traefik.http.routers.matrix.entrypoints=websecure
+      - traefik.http.services.matrix.loadbalancer.server.port=8008
+
+  element:
+    image: ${ELEMENT_IMAGE}
+    restart: unless-stopped
+    profiles: [comms, all]
+    environment:
+      DOMAIN: ${DOMAIN}
+      SUITE_NAME: ${SUITE_NAME}
+    volumes:
+      - ./config/element/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./config/element/config.json.template:/config/config.json.template:ro
+      - ./config/element/25-maktab-config.sh:/docker-entrypoint.d/25-maktab-config.sh:ro
     labels:
       - traefik.enable=true
       - traefik.http.routers.chat.rule=Host(`chat.${DOMAIN}`)
       - traefik.http.routers.chat.entrypoints=websecure
-      - traefik.http.services.chat.loadbalancer.server.port=8065
+      - traefik.http.services.chat.loadbalancer.server.port=80
 
   # ---- Sign (DocuSeal) ---------------------------------------------------
   docuseal:
@@ -175,8 +196,5 @@ volumes:
   stalwart:
   jitsi-web:
   jitsi-prosody:
-  mattermost-config:
-  mattermost-data:
-  mattermost-plugins:
-  mattermost-client-plugins:
+  synapse:
   docuseal:

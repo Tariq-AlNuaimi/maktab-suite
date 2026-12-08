@@ -104,17 +104,17 @@ Optional Odoo add-ons (contracts and subscriptions, field service):
    (**Settings → MFA devices**).
 4. Open each app's first-time page (see the README's **First sign-in** table):
    Odoo's database wizard (choose **Oman**), Stalwart's setup wizard, and the
-   first-account pages of Chat, Wiki, Sign and Help Desk.
+   first-account pages of Wiki, Sign and Help Desk.
 
 ## 6. Check that it works
 
-| Check                      | How                                                           |
-| -------------------------- | ------------------------------------------------------------- |
-| HTTPS on every app         | open `https://cloud.example.om`, `https://erp.example.om`, …  |
-| Single sign-on             | sign in once, then open PDF Tools: no second login            |
-| Drive, Tasks, Design, Code | each shows a button named after the suite: click it           |
-| Video calls                | start a meeting at `https://meet.example.om` with two devices |
-| Mail                       | send to and from an outside address; test at mail-tester.com  |
+| Check                            | How                                                           |
+| -------------------------------- | ------------------------------------------------------------- |
+| HTTPS on every app               | open `https://cloud.example.om`, `https://erp.example.om`, …  |
+| Single sign-on                   | sign in once, then open PDF Tools: no second login            |
+| Drive, Chat, Tasks, Design, Code | each shows a button named after the suite: click it           |
+| Video calls                      | start a meeting at `https://meet.example.om` with two devices |
+| Mail                             | send to and from an outside address; test at mail-tester.com  |
 
 ## 7. Mail records (comms bundle)
 
@@ -122,6 +122,10 @@ Sign in at `https://mailadmin.example.om` as `admin` with
 `STALWART_ADMIN_PASSWORD`, finish the setup wizard, add your domain, and copy
 the **DKIM** and **DMARC** records it shows into your DNS. Mail clients
 (Thunderbird, phones) connect to `mail.example.om` on IMAP 993 and SMTP 465/587.
+
+Chat user IDs look like `@name:example.om`. Element's desktop and phone apps
+sign in with just `example.om` as the server; the portal publishes the
+discovery files that point them to `matrix.example.om`.
 
 ## 8. Backups
 

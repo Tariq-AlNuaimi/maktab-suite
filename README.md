@@ -9,7 +9,7 @@ private AI assistant, behind **one login**, on **your own server**.
 > بواجهة عربية أولاً ودعم كامل للكتابة من اليمين إلى اليسار، وتسجيل دخول موحّد لكل التطبيقات.
 
 Maktab does not reinvent any app. It assembles mature open-source projects (Nextcloud,
-Collabora, Odoo, Jitsi, Mattermost, Penpot and others) and adds the glue that makes
+Collabora, Odoo, Jitsi, Matrix, Penpot and others) and adds the glue that makes
 them one product:
 
 - **One gateway.** Traefik with automatic Let's Encrypt HTTPS, one sub-domain per app.
@@ -18,7 +18,7 @@ them one product:
 - **One database server.** A shared PostgreSQL. Each app gets its own role and
   database, created idempotently on every start.
 - **One portal.** A bilingual (Arabic/English, RTL) landing page and app directory in `portal/`.
-- **Arabic defaults.** Nextcloud, Collabora, Mattermost, Jitsi and Roundcube start in
+- **Arabic defaults.** Nextcloud, Collabora, Jitsi and Roundcube start in
   Arabic, with the `Asia/Muscat` time zone and Omani locale.
 
 The full app list with licences is in **[docs/APPS.md](docs/APPS.md)**.
@@ -43,7 +43,7 @@ them from Odoo's Apps screen.
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | core (always on) | Gateway, SSO, PostgreSQL, Valkey, portal                                                                                                    | 1.5 GB      |
 | `office`         | Drive, Calendar, Contacts, Notes, Boards (Nextcloud) · Docs/Sheets/Slides (Collabora) · PDF tools · Records (Grist) · Diagrams · Whiteboard | 3 GB        |
-| `comms`          | Mail server + webmail · Meet (Jitsi) · Chat (Mattermost) · Sign (DocuSeal)                                                                  | 3 GB        |
+| `comms`          | Mail server + webmail · Meet (Jitsi) · Chat (Matrix/Element) · Sign (DocuSeal)                                                              | 3 GB        |
 | `productivity`   | Tasks & Projects (Vikunja) · Wiki (Wiki.js) · Survey (LimeSurvey)                                                                           | 1 GB        |
 | `business`       | Odoo: Accounting, Invoicing, CRM, Inventory, POS, HR, Website · Help Desk (Chatwoot)                                                        | 3 GB        |
 | `creative`       | Design (Penpot)                                                                                                                             | 1.5 GB      |
@@ -82,7 +82,7 @@ records for you.
 | `https://mailadmin.DOMAIN`                                           | `admin`                                                                                                         | `STALWART_ADMIN_PASSWORD`, then finish the setup wizard (IMAP/SMTP open after it) |
 | `https://git.DOMAIN` (or the SSO button)                             | `forgejo-admin`                                                                                                 | `FORGEJO_ADMIN_PASSWORD`                                                          |
 | `https://survey.DOMAIN/admin`                                        | `admin`                                                                                                         | `LIMESURVEY_ADMIN_PASSWORD`                                                       |
-| Chat, Tasks, Wiki, Sign, Help Desk, Design, AI                       | the first account you create becomes admin                                                                      | —                                                                                 |
+| Wiki, Sign, Help Desk, AI                                            | the first account you create becomes admin                                                                      | —                                                                                 |
 
 Create users once in Authentik (**Admin → Directory → Users**). They can then use
 everything behind the gateway, and Drive via SSO.
@@ -97,18 +97,18 @@ Set `DOMAIN=maktab.localhost` and `COMPOSE_PROFILES=office`, then
 
 ## How sign-in works
 
-| Mode                                         | Apps                                                                                                | What the user sees                                                                                                                                                       |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI                                                  | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login.                   |
-| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud) · Tasks (Vikunja) · Design (Penpot) · Code (Forgejo) | A sign-in button named after the suite. Nextcloud's desktop and mobile sync apps keep working.                                                                           |
-| **App's own accounts**                       | Chat, Wiki, Sign, Survey, ERP, Help Desk, Webmail                                                   | Each app has its own login. Wiki.js and Odoo can use OIDC: add a provider in Authentik, then connect it in the app's admin settings. Mattermost Team Edition has no SSO. |
+| Mode                                         | Apps                                                                                                                | What the user sees                                                                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI                                                                  | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login. |
+| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud) · Chat (Matrix) · Tasks (Vikunja) · Design (Penpot) · Code (Forgejo) | A sign-in button named after the suite. Nextcloud's desktop and mobile sync apps keep working.                                                         |
+| **App's own accounts**                       | Wiki, Sign, Survey, ERP, Help Desk, Webmail                                                                         | Each app has its own login. Wiki.js and Odoo can use OIDC: add a provider in Authentik, then connect it in the app's admin settings.                   |
 
 OIDC sign-in needs a real domain: the apps fetch `https://auth.DOMAIN` from inside
 their containers, which cannot work with `*.localhost`.
 
 To put any app behind the gateway, add one label to its router:
 `traefik.http.routers.<name>.middlewares=sso@docker`. Apps with mobile or
-desktop clients (Nextcloud, Mattermost, mail) are deliberately not behind the
+desktop clients (Nextcloud, Matrix, mail) are deliberately not behind the
 gateway, because it would break those clients.
 
 ---

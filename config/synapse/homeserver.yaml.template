@@ -1,0 +1,56 @@
+# Synapse (Matrix server) configuration. The dollar-brace placeholders are filled
+# in from the environment by config/synapse/start.sh on every start; edit this
+# file, not /data/homeserver.yaml.
+server_name: "${DOMAIN}"
+public_baseurl: "https://matrix.${DOMAIN}/"
+pid_file: /data/homeserver.pid
+report_stats: false
+serve_server_wellknown: false # the portal serves /.well-known/matrix/*
+
+listeners:
+  - port: 8008
+    type: http
+    tls: false
+    x_forwarded: true
+    bind_addresses: ["0.0.0.0"] # IPv4 only: works on IPv6-disabled hosts
+    resources:
+      - names: [client, federation]
+        compress: false
+
+database:
+  name: psycopg2
+  args:
+    host: postgres
+    user: synapse
+    password: "${DB_PASS_SYNAPSE}"
+    dbname: synapse
+    cp_min: 5
+    cp_max: 10
+
+media_store_path: /data/media_store
+max_upload_size: 100M
+signing_key_path: /data/signing.key
+registration_shared_secret: "${SYNAPSE_REGISTRATION_SECRET}"
+macaroon_secret_key: "${SYNAPSE_MACAROON_SECRET}"
+form_secret: "${SYNAPSE_FORM_SECRET}"
+trusted_key_servers:
+  - server_name: "matrix.org"
+suppress_key_server_warning: true
+
+# Accounts come only from the suite's single sign-on.
+enable_registration: false
+password_config:
+  enabled: false
+oidc_providers:
+  - idp_id: maktab
+    idp_name: "${SUITE_NAME}"
+    issuer: "${MATRIX_OIDC_ISSUER}"
+    client_id: matrix
+    client_secret: "${MATRIX_OIDC_CLIENT_SECRET}"
+    scopes: ["openid", "profile", "email"]
+    allow_existing_users: true
+    user_mapping_provider:
+      config:
+        localpart_template: "{{ user.preferred_username }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"

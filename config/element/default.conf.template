@@ -1,0 +1,28 @@
+# Element Web's own nginx site, listening on IPv4 only (the image default also
+# binds [::], which fails on IPv6-disabled hosts).
+server {
+    listen       ${ELEMENT_WEB_PORT};
+    server_name  localhost;
+
+    root   /usr/share/nginx/html;
+    index  index.html;
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+    location = /version {
+        add_header Cache-Control "no-cache";
+    }
+    location /i18n/ {
+        add_header Cache-Control "no-cache";
+    }
+    # config.json, written at start-up by 25-maktab-config.sh
+    location /config {
+        root /tmp/element-web-config;
+        add_header Cache-Control "no-cache";
+    }
+    location /modules {
+        alias /modules;
+    }
+    error_page   500 502 503 504  /50x.html;
+}

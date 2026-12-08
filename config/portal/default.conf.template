@@ -1,0 +1,26 @@
+# Portal site. A template: nginx fills in ${DOMAIN} at start-up (other $variables
+# are left alone because only DOMAIN is set in this container's environment).
+server {
+  listen 80;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+  add_header X-Frame-Options DENY always;
+  add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+
+  # Matrix discovery: user IDs are @name:${DOMAIN}, the server runs at matrix.${DOMAIN}
+  location = /.well-known/matrix/server {
+    default_type application/json;
+    return 200 '{"m.server": "matrix.${DOMAIN}:443"}';
+  }
+  location = /.well-known/matrix/client {
+    default_type application/json;
+    add_header Access-Control-Allow-Origin "*" always;
+    return 200 '{"m.homeserver": {"base_url": "https://matrix.${DOMAIN}"}}';
+  }
+
+  location / { try_files $uri $uri/ /index.html; }
+  location ~* \.(css|js|svg|png|woff2)$ { expires 7d; }
+}
