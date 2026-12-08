@@ -3,12 +3,18 @@
 # CAD are best served by open-source desktop apps — see docs/APPS.md.
 
 x-penpot-env: &penpot-env
-  PENPOT_FLAGS: enable-login-with-password disable-email-verification enable-prepl-server disable-onboarding-questions
+  PENPOT_FLAGS: enable-login-with-password enable-login-with-oidc disable-admin-console disable-email-verification enable-prepl-server disable-onboarding-questions
   PENPOT_PUBLIC_URI: https://design.${DOMAIN}
   PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
   PENPOT_HTTP_SERVER_MAX_BODY_SIZE: "367001600"
   PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: "367001600"
   PENPOT_TELEMETRY_ENABLED: "false"
+  # single sign-on through Authentik (client created by the blueprint)
+  PENPOT_OIDC_NAME: ${SUITE_NAME}
+  PENPOT_OIDC_CLIENT_ID: penpot
+  PENPOT_OIDC_CLIENT_SECRET: ${PENPOT_OIDC_CLIENT_SECRET}
+  PENPOT_OIDC_BASE_URI: https://auth.${DOMAIN}/application/o/design/
+  PENPOT_OIDC_SCOPES: openid profile email
 
 services:
   penpot-frontend:
@@ -20,6 +26,8 @@ services:
       <<: *penpot-env
       PENPOT_BACKEND_URI: http://penpot-backend:6060
       PENPOT_EXPORTER_URI: http://penpot-exporter:6061
+      # nginx otherwise also listens on [::], which fails on IPv6-disabled hosts
+      PENPOT_DISABLE_IPV6_LISTEN: "true"
     volumes:
       - penpot-assets:/opt/data/assets
     labels:

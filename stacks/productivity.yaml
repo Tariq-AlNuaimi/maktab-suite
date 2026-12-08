@@ -2,6 +2,15 @@
 # Notes and Boards live in Nextcloud (office bundle).
 
 services:
+  # One-shot: the files volume is created root-owned; Vikunja runs as uid 1000.
+  vikunja-perms:
+    image: ${NGINX_IMAGE}
+    restart: "no"
+    profiles: [productivity, all]
+    entrypoint: ["chown", "-R", "1000:0", "/files"]
+    volumes:
+      - vikunja-files:/files
+
   vikunja:
     image: ${VIKUNJA_IMAGE}
     restart: unless-stopped
@@ -9,15 +18,24 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
+      vikunja-perms:
+        condition: service_completed_successfully
     environment:
       VIKUNJA_SERVICE_PUBLICURL: https://tasks.${DOMAIN}/
-      VIKUNJA_SERVICE_JWTSECRET: ${VIKUNJA_JWT_SECRET}
+      VIKUNJA_SERVICE_SECRET: ${VIKUNJA_JWT_SECRET}
       VIKUNJA_SERVICE_TIMEZONE: ${TZ}
       VIKUNJA_DATABASE_TYPE: postgres
       VIKUNJA_DATABASE_HOST: postgres
       VIKUNJA_DATABASE_USER: vikunja
       VIKUNJA_DATABASE_PASSWORD: ${DB_PASS_VIKUNJA}
       VIKUNJA_DATABASE_DATABASE: vikunja
+      # single sign-on through Authentik (client created by the blueprint)
+      VIKUNJA_AUTH_OPENID_ENABLED: "true"
+      VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_NAME: ${SUITE_NAME}
+      VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_AUTHURL: https://auth.${DOMAIN}/application/o/tasks/
+      VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_CLIENTID: vikunja
+      VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_CLIENTSECRET: ${VIKUNJA_OIDC_CLIENT_SECRET}
+      VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_SCOPE: openid profile email
     volumes:
       - vikunja-files:/app/vikunja/files
     labels:
