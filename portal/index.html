@@ -20,31 +20,262 @@
           <span data-brand="name"></span>
         </a>
         <nav class="top-actions">
-          <button type="button" class="btn ghost" id="lang-toggle" aria-label="Switch language">
+          <button
+            type="button"
+            class="btn ghost"
+            id="lang-toggle"
+            aria-label="Switch language"
+          >
             English
           </button>
-          <a class="btn primary" id="signin" data-i18n="signin" href="#">تسجيل الدخول</a>
+          <a class="btn primary" id="signin" data-i18n="signin" href="#"
+            >تسجيل الدخول</a
+          >
         </nav>
       </div>
     </header>
 
     <main>
       <section class="hero">
-        <div class="wrap">
-          <h1 data-brand="name"></h1>
-          <p class="lead" data-brand="tagline"></p>
-          <div class="hero-actions">
-            <a class="btn primary lg" id="open-library" data-i18n="openApps" href="#"
-              >افتح تطبيقاتي</a
-            >
-            <a class="btn ghost lg" href="#apps" data-i18n="browse">تصفّح التطبيقات</a>
+        <div class="wrap hero-grid">
+          <div class="hero-text">
+            <h1 data-brand="name"></h1>
+            <p class="lead" data-brand="tagline"></p>
+            <div class="hero-actions">
+              <a
+                class="btn primary lg"
+                id="open-library"
+                data-i18n="openApps"
+                href="#"
+                >افتح تطبيقاتي</a
+              >
+              <a class="btn ghost lg" href="#apps" data-i18n="browse"
+                >تصفّح التطبيقات</a
+              >
+            </div>
+            <ul class="stats">
+              <li>
+                <b id="stat-apps">—</b
+                ><span data-i18n="sApps">تطبيق على خادمك</span>
+              </li>
+              <li>
+                <b>1</b><span data-i18n="sLogin">حساب لكل التطبيقات</span>
+              </li>
+              <li><b>0</b><span data-i18n="sFees">رسوم تراخيص</span></li>
+            </ul>
           </div>
-          <ul class="pills" aria-label="highlights">
-            <li data-i18n="p1">حساب واحد لكل التطبيقات</li>
-            <li data-i18n="p2">بياناتك على خادمك</li>
-            <li data-i18n="p3">مفتوح المصدر بالكامل</li>
-            <li data-i18n="p4">عربي وإنجليزي</li>
-          </ul>
+          <div class="hero-art" aria-hidden="true">
+            <svg class="door" viewBox="0 0 440 500" role="presentation">
+              <path class="wood" d="M30 500V210a190 190 0 0 1 380 0v290z" />
+              <path class="edge" d="M30 500V210a190 190 0 0 1 380 0v290" />
+              <path class="panel" d="M62 500V214a158 158 0 0 1 316 0v286z" />
+              <g class="star">
+                <rect x="198" y="106" width="44" height="44" />
+                <rect
+                  x="198"
+                  y="106"
+                  width="44"
+                  height="44"
+                  transform="rotate(45 220 128)"
+                />
+              </g>
+              <g class="stud">
+                <circle cx="46" cy="210" r="6" />
+                <circle cx="69" cy="123" r="6" />
+                <circle cx="133" cy="59" r="6" />
+                <circle cx="220" cy="36" r="6" />
+                <circle cx="307" cy="59" r="6" />
+                <circle cx="371" cy="123" r="6" />
+                <circle cx="394" cy="210" r="6" />
+                <circle cx="46" cy="270" r="6" />
+                <circle cx="46" cy="330" r="6" />
+                <circle cx="46" cy="390" r="6" />
+                <circle cx="46" cy="450" r="6" />
+                <circle cx="394" cy="270" r="6" />
+                <circle cx="394" cy="330" r="6" />
+                <circle cx="394" cy="390" r="6" />
+                <circle cx="394" cy="450" r="6" />
+              </g>
+              <g>
+                <g class="tile">
+                  <rect
+                    class="t-office"
+                    x="86"
+                    y="196"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="115" y="225">م</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-office"
+                    x="156"
+                    y="196"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="185" y="225">ج</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-office"
+                    x="226"
+                    y="196"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="255" y="225">ع</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-comms"
+                    x="296"
+                    y="196"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="325" y="225">ب</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-comms"
+                    x="86"
+                    y="266"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="115" y="295">ل</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-comms"
+                    x="156"
+                    y="266"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="185" y="295">د</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-productivity"
+                    x="226"
+                    y="266"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="255" y="295">ه</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-productivity"
+                    x="296"
+                    y="266"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="325" y="295">و</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-business"
+                    x="86"
+                    y="336"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="115" y="365">ح</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-business"
+                    x="156"
+                    y="336"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="185" y="365">ف</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-business"
+                    x="226"
+                    y="336"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="255" y="365">ن</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-creative"
+                    x="296"
+                    y="336"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="325" y="365">ص</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-ai"
+                    x="86"
+                    y="406"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="115" y="435">ذ</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-dev"
+                    x="156"
+                    y="406"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="185" y="435">ش</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-games"
+                    x="226"
+                    y="406"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="255" y="435">ط</text>
+                </g>
+                <g class="tile">
+                  <rect
+                    class="t-office"
+                    x="296"
+                    y="406"
+                    width="58"
+                    height="58"
+                    rx="14"
+                  />
+                  <text x="325" y="435">ر</text>
+                </g>
+              </g>
+            </svg>
+          </div>
         </div>
       </section>
 
@@ -66,7 +297,9 @@
           <div class="tabs" role="tablist" id="tabs"></div>
           <p class="count" id="count" aria-live="polite"></p>
           <ul class="grid" id="grid"></ul>
-          <p class="empty" id="empty" hidden data-i18n="noResults">لا توجد تطبيقات مطابقة.</p>
+          <p class="empty" id="empty" hidden data-i18n="noResults">
+            لا توجد تطبيقات مطابقة.
+          </p>
         </div>
       </section>
     </main>
@@ -76,11 +309,15 @@
         <p>
           <span data-brand="name"></span> ·
           <span data-i18n="builtOn"
-            >مبني على مشاريع مفتوحة المصدر — الأسماء والعلامات التجارية تعود لأصحابها.</span
+            >مبني على مشاريع مفتوحة المصدر — الأسماء والعلامات التجارية تعود
+            لأصحابها.</span
           >
         </p>
         <p>
-          <a href="https://github.com/Tariq-AlNuaimi/maktab-suite" id="source-link" data-i18n="source"
+          <a
+            href="https://github.com/Tariq-AlNuaimi/maktab-suite"
+            id="source-link"
+            data-i18n="source"
             >الشيفرة المصدرية والتراخيص</a
           >
         </p>

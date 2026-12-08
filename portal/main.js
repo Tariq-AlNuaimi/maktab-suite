@@ -7,10 +7,9 @@
       signin: "تسجيل الدخول",
       openApps: "افتح تطبيقاتي",
       browse: "تصفّح التطبيقات",
-      p1: "حساب واحد لكل التطبيقات",
-      p2: "بياناتك على خادمك",
-      p3: "مفتوح المصدر بالكامل",
-      p4: "عربي وإنجليزي",
+      sApps: "تطبيق على خادمك",
+      sLogin: "حساب لكل التطبيقات",
+      sFees: "رسوم تراخيص",
       allApps: "كل التطبيقات",
       search: "بحث",
       searchPh: "ابحث عن تطبيق…",
@@ -31,10 +30,9 @@
       signin: "Sign in",
       openApps: "Open my apps",
       browse: "Browse apps",
-      p1: "One account for every app",
-      p2: "Your data on your server",
-      p3: "Fully open source",
-      p4: "Arabic & English",
+      sApps: "apps on your server",
+      sLogin: "account for every app",
+      sFees: "licence fees",
       allApps: "All apps",
       search: "Search",
       searchPh: "Search apps…",
@@ -77,6 +75,12 @@
   if (window.BRAND.sourceUrl)
     document.getElementById("source-link").href = window.BRAND.sourceUrl;
   document.getElementById("open-library").href = authUrl + "if/user/#/library";
+  // apps that run on your server (desktop downloads and web games are links)
+  document.getElementById("stat-apps").textContent = String(
+    window.APPS.filter(function (a) {
+      return !a.href;
+    }).length,
+  );
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);

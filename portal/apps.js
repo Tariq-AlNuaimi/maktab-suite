@@ -8,6 +8,7 @@ window.CATEGORIES = [
   { id: "business", ar: "الأعمال والمالية", en: "Business & Finance" },
   { id: "creative", ar: "الإبداع", en: "Creative" },
   { id: "ai", ar: "الذكاء الاصطناعي", en: "AI" },
+  { id: "dev", ar: "المطوّرون", en: "Developers" },
   { id: "games", ar: "ألعاب", en: "Games" },
   { id: "desktop", ar: "تطبيقات سطح المكتب", en: "Desktop apps" },
 ];
@@ -268,6 +269,29 @@ window.APPS = [
     en: ["Time", "Timesheets per project and task, ready to invoice."],
   },
   {
+    id: "contracts",
+    sub: "erp",
+    path: "/odoo/customer-contracts",
+    cat: "business",
+    engine: "Odoo + OCA Contract",
+    license: "AGPL-3.0",
+    ar: ["العقود والاشتراكات", "عقود متكررة، تجديد تلقائي وفواتير دورية."],
+    en: [
+      "Contracts & Subscriptions",
+      "Recurring contracts, renewals and periodic invoices.",
+    ],
+  },
+  {
+    id: "fieldservice",
+    sub: "erp",
+    path: "/odoo/action-fieldservice.action_fsm_operation_order",
+    cat: "business",
+    engine: "Odoo + OCA Field Service",
+    license: "AGPL-3.0",
+    ar: ["الخدمة الميدانية", "أوامر العمل، الفنيون، المسارات والمعدات."],
+    en: ["Field Service", "Work orders, technicians, routes and equipment."],
+  },
+  {
     id: "hr",
     sub: "erp",
     path: "/odoo/employees",
@@ -418,6 +442,22 @@ window.APPS = [
     license: "GPL-3.0",
     ar: ["الموسيقى", "كتابة النوتات الموسيقية وتشغيلها وطباعتها."],
     en: ["Music", "Write, play and print sheet music."],
+  },
+  // ---- Developers
+  {
+    id: "git",
+    sub: "git",
+    cat: "dev",
+    engine: "Forgejo",
+    license: "GPL-3.0",
+    ar: [
+      "الشيفرة والتكامل المستمر",
+      "مستودعات Git، مراجعة الشيفرة، المهام، الحزم وتشغيل CI.",
+    ],
+    en: [
+      "Code & CI",
+      "Git repositories, code review, issues, packages and CI pipelines.",
+    ],
   },
   // ---- Games (free, open-source; web games open in the browser)
   {
