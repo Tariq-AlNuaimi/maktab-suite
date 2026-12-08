@@ -4,6 +4,19 @@ This guide takes you from an empty Linux server to a running suite on your own
 domain, with HTTPS, single sign-on and backups. Allow about an hour, most of it
 waiting for DNS and downloads.
 
+**Fastest way:** the installer does steps 3 to 6 and 8 for you. Choose a
+server (step 1), then either paste [`deploy/cloud-init.yaml`](../deploy/cloud-init.yaml)
+into the provider's **Cloud config / User data** box when you create it, or log
+in and run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tariq-AlNuaimi/maktab-suite/main/install.sh -o install.sh
+sudo bash install.sh
+```
+
+The installer shows the DNS records from step 2 and waits for them. The rest of
+this guide is the manual route, and explains what the installer does.
+
 ## 1. Choose a server
 
 | Bundles you want                         | RAM   | vCPU | Disk           |

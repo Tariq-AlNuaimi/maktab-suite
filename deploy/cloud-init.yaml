@@ -1,0 +1,22 @@
+#cloud-config
+# Maktab Suite: install with no terminal at all.
+#
+# 1. When you create the server (Hetzner, DigitalOcean, Oracle, AWS, ...), find the
+#    box called "Cloud config", "User data" or "Initialization script" and paste
+#    this whole file into it.
+# 2. Change the four values on the last line: domain, email, apps and password.
+#    Apps: office | office,comms | office,comms,productivity,business | all
+# 3. Create the server, copy its IP address, and at your domain provider add:
+#       A   example.om     -> server IP
+#       A   *.example.om   -> server IP
+# 4. Wait 20-40 minutes, then open https://example.om and sign in as akadmin
+#    with your password. Change it after the first sign-in: the provider keeps
+#    a copy of this text.
+#
+# The installer waits up to an hour for the DNS records. Progress is logged on
+# the server in /var/log/maktab-install.log.
+package_update: true
+packages: [git, curl, ca-certificates]
+runcmd:
+  - git clone --depth 1 https://github.com/Tariq-AlNuaimi/maktab-suite.git /opt/maktab-suite
+  - MAKTAB_DNS_TIMEOUT=3600 bash /opt/maktab-suite/install.sh --yes --domain example.om --email admin@example.om --bundles office,comms,productivity,business --password 'Change-This-Password-1' > /var/log/maktab-install.log 2>&1

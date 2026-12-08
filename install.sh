@@ -1,0 +1,424 @@
+#!/usr/bin/env bash
+# Maktab Suite one-command installer.
+#
+# On a fresh Ubuntu/Debian server (as root):
+#   curl -fsSL https://raw.githubusercontent.com/Tariq-AlNuaimi/maktab-suite/main/install.sh -o install.sh
+#   sudo bash install.sh
+#
+# It asks three questions (domain, email, which apps), then installs Docker,
+# opens the firewall, checks DNS, generates every secret, starts the apps,
+# waits until they answer, and prints where to sign in. Run it again at any
+# time to update. Everything can also be given as options (for cloud-init):
+#
+#   --domain example.om       your domain (its A and *.A records point here)
+#   --email you@example.om    administrator / certificate email
+#   --bundles office,comms    office comms productivity business creative dev ai | all
+#   --password '...'          admin password for every app (default: generated)
+#   --name 'My Office'        suite name shown in the portal and sign-in pages
+#   --dir /opt/maktab-suite   where to install (default)
+#   --local                   try it on this computer at https://maktab.localhost
+#   --yes                     never ask; use the options and defaults
+#   --no-firewall --no-swap --no-backups --no-dns-wait
+set -euo pipefail
+
+REPO_URL="${MAKTAB_REPO:-https://github.com/Tariq-AlNuaimi/maktab-suite.git}"
+BRANCH="${MAKTAB_BRANCH:-main}"
+INSTALL_DIR="/opt/maktab-suite"
+DOMAIN="" EMAIL="" BUNDLES="" PASSWORD="" SUITE_NAME_OPT=""
+LOCAL=0 YES=0 FIREWALL=1 SWAP=1 BACKUPS=1 DNS_WAIT=1
+DNS_TIMEOUT="${MAKTAB_DNS_TIMEOUT:-1800}"
+ORIG_ARGS=("$@")
+
+# ---------- output ----------
+if [ -t 1 ]; then B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' N=$'\e[0m'; else B="" G="" Y="" R="" N=""; fi
+step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }
+ok()   { printf '%s  ✓ %s%s\n' "$G" "$*" "$N"; }
+warn() { printf '%s  ! %s%s\n' "$Y" "$*" "$N"; }
+die()  { printf '%s  ✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --domain) DOMAIN="${2:-}"; shift 2 ;;
+    --email) EMAIL="${2:-}"; shift 2 ;;
+    --bundles) BUNDLES="${2:-}"; shift 2 ;;
+    --password) PASSWORD="${2:-}"; shift 2 ;;
+    --name) SUITE_NAME_OPT="${2:-}"; shift 2 ;;
+    --dir) INSTALL_DIR="${2:-}"; shift 2 ;;
+    --local) LOCAL=1; shift ;;
+    --yes|-y) YES=1; shift ;;
+    --no-firewall) FIREWALL=0; shift ;;
+    --no-swap) SWAP=0; shift ;;
+    --no-backups) BACKUPS=0; shift ;;
+    --no-dns-wait) DNS_WAIT=0; shift ;;
+    -h|--help) usage ;;
+    *) die "Unknown option: $1 (see --help)" ;;
+  esac
+done
+
+# Questions are read from the terminal even when the script itself is piped in.
+TTY=""
+if [ "$YES" = 0 ] && (: </dev/tty) 2>/dev/null; then exec 3</dev/tty; TTY=1; fi
+
+ask() { # ask VAR "question" "default"
+  local __var=$1 __q=$2 __def=${3:-} __ans=""
+  if [ -n "$TTY" ]; then
+    if [ -n "$__def" ]; then printf '%s [%s]: ' "$__q" "$__def"; else printf '%s: ' "$__q"; fi
+    IFS= read -r __ans <&3 || true
+  fi
+  printf -v "$__var" '%s' "${__ans:-$__def}"
+}
+
+confirm() { # confirm "question" (default yes)
+  [ -z "$TTY" ] && return 0
+  local a=""; printf '%s [Y/n]: ' "$1"; IFS= read -r a <&3 || true
+  case "$a" in n|N|no|No|NO) return 1 ;; *) return 0 ;; esac
+}
+
+# ---------- 0. get the code ----------
+INSTALL_DIR_SET=0
+for a in "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"; do [ "$a" = --dir ] && INSTALL_DIR_SET=1; done
+[ "$LOCAL" = 1 ] && [ "$INSTALL_DIR_SET" = 0 ] && INSTALL_DIR="$HOME/maktab-suite"
+SELF_DIR=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+if [ -z "$SELF_DIR" ] || [ ! -f "$SELF_DIR/compose.yaml" ]; then
+  step "Downloading Maktab Suite to $INSTALL_DIR"
+  if ! command -v git >/dev/null 2>&1; then
+    command -v apt-get >/dev/null 2>&1 || die "Please install git first."
+    [ "$(id -u)" = 0 ] || die "Install git first, or run as root (sudo bash install.sh)."
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates >/dev/null
+  fi
+  if [ -d "$INSTALL_DIR/.git" ]; then
+    git -C "$INSTALL_DIR" pull -q --ff-only
+  else
+    git clone -q --depth 1 -b "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
+  fi
+  ok "Code ready"
+  exec bash "$INSTALL_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
+fi
+cd "$SELF_DIR"
+INSTALL_DIR="$SELF_DIR"
+
+envget() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n 1 || true; }
+UPDATE=0
+[ -f .env ] && UPDATE=1
+# an existing laptop install stays a laptop install
+case "$(envget DOMAIN)" in *.localhost) LOCAL=1 ;; esac
+
+OS="$(uname -s)"
+if [ "$LOCAL" = 0 ]; then
+  [ "$OS" = Linux ] || die "Server installs need Linux. To try it on this computer, add --local."
+  [ "$(id -u)" = 0 ] || die "Run as root: sudo bash install.sh"
+fi
+
+# ---------- 1. questions ----------
+PRESETS=(
+  "office|Office: drive, docs, PDF, diagrams|4"
+  "office,comms|Office + communication: mail, chat, video, e-signature|8"
+  "office,comms,productivity,business|Business: + tasks, wiki, surveys, ERP, help desk|12"
+  "office,comms,productivity,business,creative,dev|Everything except AI|16"
+  "all|Everything, including the private AI assistant|32"
+)
+
+need_gb() { # rough RAM in GB for a bundle list
+  local b=",$1," gb=2
+  case "$b" in *,all,*) echo 32; return ;; esac
+  case "$b" in *,office,*) gb=$((gb + 2)) ;; esac
+  case "$b" in *,comms,*) gb=$((gb + 3)) ;; esac
+  case "$b" in *,productivity,*) gb=$((gb + 1)) ;; esac
+  case "$b" in *,business,*) gb=$((gb + 3)) ;; esac
+  case "$b" in *,creative,*) gb=$((gb + 2)) ;; esac
+  case "$b" in *,dev,*) gb=$((gb + 1)) ;; esac
+  case "$b" in *,ai,*) gb=$((gb + 6)) ;; esac
+  echo "$gb"
+}
+
+if [ "$UPDATE" = 1 ]; then
+  step "Existing installation found: updating it"
+  DOMAIN="${DOMAIN:-$(envget DOMAIN)}"
+  EMAIL="${EMAIL:-$(envget ADMIN_EMAIL)}"
+  BUNDLES="${BUNDLES:-$(envget COMPOSE_PROFILES)}"
+else
+  step "Welcome to Maktab Suite / أهلاً بك في مكتب"
+  if [ "$LOCAL" = 1 ]; then
+    [ -n "$DOMAIN" ] && [ "$DOMAIN" != maktab.localhost ] && warn "--local always uses maktab.localhost; ignoring --domain $DOMAIN"
+    DOMAIN="maktab.localhost"
+    EMAIL="${EMAIL:-admin@maktab.localhost}"
+  else
+    [ -n "$DOMAIN" ] || ask DOMAIN "Your domain, for example example.om"
+    [ -n "$EMAIL" ] || ask EMAIL "Administrator email (for certificates and the first admin)"
+  fi
+  if [ -z "$BUNDLES" ]; then
+    if [ -n "$TTY" ]; then
+      echo "Which apps do you want?"
+      for i in "${!PRESETS[@]}"; do
+        IFS='|' read -r _ label gb <<<"${PRESETS[$i]}"
+        printf '  %d) %s  (about %s GB RAM)\n' $((i + 1)) "$label" "$gb"
+      done
+      choice=""
+      ask choice "Choose 1-5, or type bundle names" "$([ "$LOCAL" = 1 ] && echo 1 || echo 3)"
+      case "$choice" in
+        [1-5]) BUNDLES="${PRESETS[$((choice - 1))]%%|*}" ;;
+        *) BUNDLES="$choice" ;;
+      esac
+    else
+      BUNDLES=$([ "$LOCAL" = 1 ] && echo office || echo office,comms,productivity,business)
+    fi
+  fi
+fi
+
+DOMAIN="$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]' | sed 's#^https\{0,1\}://##; s#/.*$##; s/^\*\.//')"
+BUNDLES="$(printf '%s' "$BUNDLES" | tr -d ' ')"
+[[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "That domain doesn't look right: '$DOMAIN'"
+[[ "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "That email doesn't look right: '$EMAIL'"
+for b in ${BUNDLES//,/ }; do
+  case "$b" in office|comms|productivity|business|creative|dev|ai|all) ;; *) die "Unknown bundle '$b'. Use: office comms productivity business creative dev ai all" ;; esac
+done
+
+PW_RE='^[A-Za-z0-9._~@%+=:,-]{12,64}$'
+GENERATED_PW=0
+if [ "$UPDATE" = 0 ]; then
+  if [ -z "$PASSWORD" ] && [ -n "$TTY" ]; then
+    echo "Choose one administrator password for all apps (12+ characters: letters, numbers, . _ - @ % + = : , ~)."
+    printf 'Press Enter to generate a strong one: '
+    IFS= read -rs PASSWORD <&3 || true; echo
+  fi
+  if [ -z "$PASSWORD" ]; then
+    PASSWORD="$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | head -c 20)"
+    GENERATED_PW=1
+  fi
+  [[ "$PASSWORD" =~ $PW_RE ]] || die "The password must be 12-64 characters of letters, numbers and . _ - @ % + = : , ~"
+fi
+
+NEED=$(need_gb "$BUNDLES")
+echo
+echo "  Domain:   $DOMAIN"
+echo "  Email:    $EMAIL"
+echo "  Apps:     $BUNDLES  (needs about $NEED GB RAM)"
+[ "$UPDATE" = 1 ] || confirm "Install now?" || die "Cancelled."
+
+# ---------- 2. server preparation ----------
+mem_gb() {
+  if [ "$OS" = Linux ]; then awk '/MemTotal/{printf "%d", ($2/1048576)+0.5}' /proc/meminfo
+  else echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )); fi
+}
+
+if [ "$LOCAL" = 0 ]; then
+  step "Preparing the server"
+  export DEBIAN_FRONTEND=noninteractive
+  if command -v apt-get >/dev/null 2>&1; then
+    apt-get update -qq
+    apt-get install -y -qq ca-certificates curl git openssl ufw cron unattended-upgrades >/dev/null
+    ok "System packages"
+  else
+    warn "Not a Debian/Ubuntu server: make sure curl, git, openssl and Docker are installed."
+  fi
+
+  if ! docker compose version >/dev/null 2>&1; then
+    tmp="$(mktemp)"
+    curl -fsSL https://get.docker.com -o "$tmp"   # Docker's official installer
+    sh "$tmp" >/dev/null
+    rm -f "$tmp"
+    systemctl enable --now docker >/dev/null 2>&1 || true
+  fi
+  docker compose version >/dev/null 2>&1 || die "Docker did not install correctly."
+  ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null)"
+
+  RAM=$(mem_gb)
+  if [ "$RAM" -lt "$NEED" ]; then
+    warn "This server has $RAM GB RAM; these apps want about $NEED GB."
+    SWAPPED=$(awk '/SwapTotal/{printf "%d", $2/1048576}' /proc/meminfo)
+    if [ "$SWAP" = 1 ] && [ "$SWAPPED" -lt 2 ] && [ ! -f /swapfile ]; then
+      SZ=$(( NEED - RAM )); [ "$SZ" -lt 2 ] && SZ=2; [ "$SZ" -gt 16 ] && SZ=16
+      FREE=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+      if [ "$FREE" -gt $((SZ + 20)) ]; then
+        fallocate -l "${SZ}G" /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile
+        grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+        ok "Added ${SZ} GB of swap so the apps can start (a bigger server will be faster)"
+      fi
+    fi
+  else
+    ok "Memory: $RAM GB"
+  fi
+
+  if [ "$FIREWALL" = 1 ] && command -v ufw >/dev/null 2>&1; then
+    for p in $(sshd -T 2>/dev/null | awk '/^port /{print $2}') 22; do ufw allow "$p/tcp" >/dev/null; done
+    ufw allow 80,443/tcp >/dev/null
+    case ",$BUNDLES," in *,comms,*|*,all,*) ufw allow 25,465,587,993,4190/tcp >/dev/null; ufw allow 10000/udp >/dev/null ;; esac
+    case ",$BUNDLES," in *,dev,*|*,all,*) ufw allow 2222/tcp >/dev/null ;; esac
+    ufw --force enable >/dev/null
+    ok "Firewall open for SSH, web$(case ",$BUNDLES," in *,comms,*|*,all,*) echo ", mail, video" ;; esac)"
+    warn "If your provider has its own firewall, open the same ports there."
+  fi
+else
+  step "Checking this computer"
+  docker compose version >/dev/null 2>&1 || die "Install Docker Desktop first (https://docs.docker.com/get-docker/), start it, then run this again."
+  ok "Docker is running"
+  RAM=$(mem_gb)
+  [ "$RAM" -ge "$NEED" ] || warn "This computer has $RAM GB RAM; these apps want about $NEED GB. Start with fewer apps if it gets slow."
+fi
+
+# ---------- 3. DNS ----------
+PUBLIC_IP=127.0.0.1
+resolve() { getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}'; }
+if [ "$LOCAL" = 0 ]; then
+  step "Checking your domain"
+  PUBLIC_IP="$(curl -4 -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
+  ok "This server's public IP is $PUBLIC_IP"
+  dns_ok() { [ "$(resolve "$DOMAIN")" = "$PUBLIC_IP" ] && [ "$(resolve "maktab-check.$DOMAIN")" = "$PUBLIC_IP" ]; }
+  if ! dns_ok; then
+    warn "$DOMAIN does not point to this server yet. At your domain provider, add:"
+    echo "      A   $DOMAIN      ->  $PUBLIC_IP"
+    echo "      A   *.$DOMAIN    ->  $PUBLIC_IP"
+    case ",$BUNDLES," in *,comms,*|*,all,*)
+      echo "      MX  $DOMAIN      ->  10 mail.$DOMAIN"
+      echo "      TXT $DOMAIN      ->  v=spf1 mx -all" ;; esac
+    if [ "$DNS_WAIT" = 1 ]; then
+      echo "  Waiting for DNS (checking every 30 seconds; up to $((DNS_TIMEOUT / 60)) minutes)..."
+      waited=0
+      until dns_ok; do
+        [ "$waited" -ge "$DNS_TIMEOUT" ] && { warn "Still not pointing here; continuing. Certificates will be issued once DNS is right."; break; }
+        sleep 30; waited=$((waited + 30))
+      done
+    fi
+  fi
+  dns_ok && ok "$DOMAIN and *.$DOMAIN point to this server"
+fi
+
+# ---------- 4. settings (.env) ----------
+step "Writing settings"
+set_env() { # set_env KEY VALUE  (replaces the line, or appends it)
+  local k=$1 v=$2 tmp
+  tmp="$(mktemp "$INSTALL_DIR/.env.XXXXXX")"
+  K="$k" V="$v" awk 'BEGIN{k=ENVIRON["K"]; v=ENVIRON["V"]; done=0}
+    index($0, k "=") == 1 { print k "=" v; done=1; next } { print }
+    END { if (!done) print k "=" v }' .env > "$tmp"
+  cat "$tmp" > .env && rm -f "$tmp"
+}
+gen() { openssl rand -hex 24; }
+
+umask 077
+if [ "$UPDATE" = 0 ]; then
+  ./scripts/init-env.sh >/dev/null
+  for k in AUTHENTIK_BOOTSTRAP_PASSWORD NEXTCLOUD_ADMIN_PASSWORD STALWART_ADMIN_PASSWORD \
+           FORGEJO_ADMIN_PASSWORD LIMESURVEY_ADMIN_PASSWORD COLLABORA_ADMIN_PASSWORD; do
+    set_env "$k" "$PASSWORD"
+  done
+  set_env ACME_EMAIL "$EMAIL"
+  ok "Generated a fresh secret for every app"
+else
+  # add settings introduced by newer versions, with fresh secrets where needed
+  added=0
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue ;; esac
+    k="${line%%=*}"
+    grep -q "^$k=" .env && continue
+    v="${line#*=}"; [ "$v" = "__GENERATE__" ] && v="$(gen)"
+    set_env "$k" "$v"; added=$((added + 1))
+  done < .env.example
+  [ "$added" -gt 0 ] && ok "Added $added new setting(s) from this version"
+  # pinned image versions follow the release you are updating to
+  while IFS= read -r line; do
+    k="${line%%=*}"
+    case "$k" in *_IMAGE|*_TAG) set_env "$k" "${line#*=}" ;; esac
+  done < <(grep -E '^[A-Z_]+_(IMAGE|TAG)=' .env.example)
+fi
+set_env DOMAIN "$DOMAIN"
+set_env PUBLIC_IP "$PUBLIC_IP"
+set_env ADMIN_EMAIL "$EMAIL"
+set_env COMPOSE_PROFILES "$BUNDLES"
+[ -n "$SUITE_NAME_OPT" ] && set_env SUITE_NAME "$SUITE_NAME_OPT"
+umask 022
+ok "Settings saved in $INSTALL_DIR/.env (keep a private copy of this file)"
+
+# ---------- 5. code update + add-ons ----------
+if [ "$UPDATE" = 1 ] && [ -d .git ]; then
+  if git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"; else warn "Could not update the code automatically (local changes?)."; fi
+fi
+case ",$BUNDLES," in *,business,*|*,all,*)
+  step "Fetching Odoo add-ons (payroll, school, contracts, field service)"
+  ./scripts/odoo-addons.sh >/dev/null && ok "Add-ons ready (install them from Odoo's Apps screen)" ;;
+esac
+
+# ---------- 6. start ----------
+step "Downloading and starting the apps (the first time takes 5-20 minutes)"
+docker compose pull -q || warn "Some downloads failed; starting with what is already here."
+# A brand-new volume shared by two containers can race on first start; retry.
+started=0
+for attempt in 1 2 3; do
+  if docker compose up -d --remove-orphans; then started=1; break; fi
+  warn "Start attempt $attempt did not finish; retrying in 10 seconds"
+  sleep 10
+done
+[ "$started" = 1 ] || die "The apps did not start. See: docker compose ps, docker compose logs"
+ok "Apps started"
+
+step "Waiting for the apps to answer"
+probe() { curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2" 2>/dev/null || true; }
+wait_for() { # wait_for host path label
+  local i=0 code
+  while [ $i -lt 120 ]; do
+    code=$(probe "$1" "$2")
+    case "$code" in 2??|3??) ok "$3"; return 0 ;; esac
+    sleep 5; i=$((i + 1))
+  done
+  warn "$3 is not answering yet (it may still be starting)"; return 1
+}
+wait_for "$DOMAIN" "/" "Portal is up" || true
+wait_for "auth.$DOMAIN" "/-/health/live/" "Sign-in service is up" || true
+bad=$(docker compose ps --format '{{.Service}} {{.Health}} {{.State}}' | awk '$2=="unhealthy" || $3=="restarting"{print $1}' | tr '\n' ' ')
+[ -n "$bad" ] && warn "Still starting or having trouble: $bad (check with: docker compose logs <name>)"
+
+if [ "$LOCAL" = 0 ]; then
+  if curl -fsS -o /dev/null --max-time 10 "https://$DOMAIN/" 2>/dev/null; then ok "HTTPS certificate is valid"
+  else warn "The HTTPS certificate is not ready yet; it is issued automatically once DNS points here."; fi
+fi
+
+# ---------- 7. backups + security updates ----------
+if [ "$LOCAL" = 0 ] && [ "$BACKUPS" = 1 ] && [ -d /etc/cron.d ]; then
+  cat > /etc/cron.d/maktab-backup <<EOF
+# Maktab Suite: nightly backup at 02:30, keep 14 days. Copy $INSTALL_DIR/backups off this server.
+30 2 * * * root cd $INSTALL_DIR && ./scripts/backup.sh >/var/log/maktab-backup.log 2>&1 && find $INSTALL_DIR/backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
+EOF
+  chmod 644 /etc/cron.d/maktab-backup
+  ok "Nightly backups to $INSTALL_DIR/backups (kept 14 days)"
+  command -v unattended-upgrade >/dev/null 2>&1 && ok "Automatic security updates are on"
+fi
+
+# ---------- 8. summary ----------
+CRED="$INSTALL_DIR/credentials.txt"
+NEW_CRED=0
+# also after an interrupted first install, so the password is never lost
+if [ ! -f "$CRED" ]; then
+  NEW_CRED=1
+  [ -n "$PASSWORD" ] || PASSWORD="$(envget AUTHENTIK_BOOTSTRAP_PASSWORD)"
+  umask 077
+  cat > "$CRED" <<EOF
+Maktab Suite: $DOMAIN
+Portal:          https://$DOMAIN
+Sign in (SSO):   https://auth.$DOMAIN   user: akadmin   password: $PASSWORD
+The same password is set for these app admin accounts:
+  Drive (Nextcloud)  https://cloud.$DOMAIN       user: admin
+  Mail admin         https://mailadmin.$DOMAIN   user: admin
+  Code (Forgejo)     https://git.$DOMAIN         user: forgejo-admin
+  Surveys            https://survey.$DOMAIN/admin user: admin
+Change the akadmin password after the first sign-in (Settings > Password).
+EOF
+  umask 022
+fi
+
+step "Done! / تم!"
+echo "  Open:      https://$DOMAIN"
+echo "  Sign in:   user akadmin"
+if [ "$NEW_CRED" = 1 ]; then
+  if [ "$GENERATED_PW" = 1 ]; then echo "  Password:  $PASSWORD   (write it down; also saved in $CRED)"
+  else echo "  Password:  the one you chose (also saved in $CRED)"; fi
+fi
+[ "$LOCAL" = 1 ] && echo "  Your browser will warn about the certificate on this computer: accept it."
+SUDO="sudo "; [ "$LOCAL" = 1 ] && SUDO=""
+case ",$BUNDLES," in *,business,*|*,all,*) echo "  ERP:       open https://erp.$DOMAIN and create the company database (choose Oman)." ;; esac
+case ",$BUNDLES," in *,comms,*|*,all,*) echo "  Mail:      finish setup at https://mailadmin.$DOMAIN and add the DNS records it shows." ;; esac
+echo "  Update later by running this again: ${SUDO}bash $INSTALL_DIR/install.sh"

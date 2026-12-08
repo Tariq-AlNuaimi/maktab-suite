@@ -56,24 +56,43 @@ and OmanNet) ship with the suite as an Odoo module: install _Payment Provider: T
 
 ---
 
-## Quick start
+## Install
 
-Requirements: a Linux server with Docker Engine 24+ and the Compose plugin, a domain,
-and ports 80/443 open (plus 25/465/587/993 for mail, UDP 10000 for video and 2222 for
-Git over SSH). **Step-by-step server guide: [docs/DEPLOY.md](docs/DEPLOY.md).**
+You need a server with **Ubuntu 24.04 or Debian 12** (see the sizes in
+[docs/DEPLOY.md](docs/DEPLOY.md#1-choose-a-server)) and a domain whose DNS you
+control. Pick one of the two ways below. Both do everything for you:
+
+- install Docker;
+- open the firewall;
+- wait for your DNS;
+- create every password and secret;
+- start the apps;
+- turn on nightly backups and security updates;
+- tell you where to sign in.
+
+**A. No terminal: paste and go.** When you create the server, paste
+[`deploy/cloud-init.yaml`](deploy/cloud-init.yaml) into the provider's
+**Cloud config / User data** box. Change its last line (domain, email, apps,
+password), create the server, then point `example.om` and `*.example.om` at its
+IP. About 30 minutes later, open `https://example.om`.
+
+**B. One command.** Log in to the server and run:
 
 ```sh
-git clone https://github.com/Tariq-AlNuaimi/maktab-suite.git && cd maktab-suite
-./scripts/init-env.sh          # creates .env with fresh random secrets
-nano .env                      # set DOMAIN, PUBLIC_IP, ACME_EMAIL, ADMIN_EMAIL, COMPOSE_PROFILES
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/Tariq-AlNuaimi/maktab-suite/main/install.sh -o install.sh
+sudo bash install.sh
 ```
 
-**DNS:** point `DOMAIN` and `*.DOMAIN` (A records) at the server. For mail, also add
-MX, SPF, DKIM and DMARC records. Stalwart's admin panel generates the DKIM and DNS
-records for you.
+It asks for your domain, your email, which apps you want and an admin
+password, and shows the DNS records to add if they are missing. Run
+`sudo bash /opt/maktab-suite/install.sh` again at any time to update.
+
+The step-by-step manual route is in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 **First sign-in**
+
+If you used the installer, every password in this table is the admin password
+you chose. It is also saved in `credentials.txt` in the install folder.
 
 | Where                                                                | User                                                                                                            | Password                                                                          |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -90,22 +109,18 @@ everything behind the gateway, and Drive via SSO.
 
 ### Try it on a laptop
 
-You need Docker Desktop (Mac or Windows) or Docker Engine (Linux), about 8 GB of
-free memory for one or two bundles, and Chrome or Firefox, which send every
-`*.localhost` address to your own machine. On Windows, run the commands in WSL
-or Git Bash.
+Install and start [Docker Desktop](https://docs.docker.com/get-docker/), then
+run this (on Windows, inside WSL):
 
 ```sh
 git clone https://github.com/Tariq-AlNuaimi/maktab-suite.git && cd maktab-suite
-./scripts/init-env.sh
-# in .env: DOMAIN=maktab.localhost and COMPOSE_PROFILES=office,productivity
-docker compose up -d          # the first start downloads images: 10–20 minutes
+bash install.sh --local
 ```
 
-Open `https://maktab.localhost` and accept the self-signed certificate warning
-(once for each app address). Sign in as `akadmin` with
-`AUTHENTIK_BOOTSTRAP_PASSWORD` from `.env`. `office`, `productivity`, `business`
-and `creative` work best locally; don't start `all` on a laptop.
+Open `https://maktab.localhost` in Chrome or Firefox and accept the self-signed
+certificate warning (once for each app address). Sign in as `akadmin` with the
+password the installer shows. Pick `office` or `productivity` on a laptop; leave
+`all` for a server.
 
 Some sign-ins need a real domain, because the apps cannot reach the login server
 from inside Docker under `*.localhost`:
