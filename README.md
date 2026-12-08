@@ -57,7 +57,7 @@ Requirements: a Linux server with Docker Engine 24+ and the Compose plugin, a do
 and ports 80/443 open (plus 25/465/587/993 for mail and UDP 10000 for video).
 
 ```sh
-git clone <this repo> maktab && cd maktab/maktab-suite
+git clone https://github.com/Tariq-AlNuaimi/maktab-suite.git && cd maktab-suite
 ./scripts/init-env.sh          # creates .env with fresh random secrets
 nano .env                      # set DOMAIN, PUBLIC_IP, ACME_EMAIL, ADMIN_EMAIL, COMPOSE_PROFILES
 docker compose up -d
@@ -162,7 +162,7 @@ docs/APPS.md              app map, licences, roadmap
 
 ## Licence
 
-The glue in this directory (compose files, scripts, portal) is MIT-licensed. Each
+The glue in this repository (compose files, scripts, portal) is MIT-licensed (see [LICENSE](LICENSE)). Each
 bundled application keeps its own licence (see [docs/APPS.md](docs/APPS.md)). All
 names and logos belong to their owners. Maktab Suite is not affiliated with any of
 these projects.
