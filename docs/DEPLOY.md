@@ -1,0 +1,176 @@
+# Deploying Maktab Suite on a server
+
+This guide takes you from an empty Linux server to a running suite on your own
+domain, with HTTPS, single sign-on and backups. Allow about an hour, most of it
+waiting for DNS and downloads.
+
+## 1. Choose a server
+
+| Bundles you want                         | RAM   | vCPU | Disk           |
+| ---------------------------------------- | ----- | ---- | -------------- |
+| `office` only                            | 4 GB  | 2    | 40 GB + files  |
+| `office,comms`                           | 8 GB  | 4    | 60 GB + files  |
+| `office,comms,productivity,business,dev` | 16 GB | 6    | 100 GB + files |
+| `all` (includes the local AI)            | 32 GB | 8    | 150 GB + files |
+
+Any provider works (a VPS, a dedicated server or a machine in your office).
+Use **Ubuntu 24.04 LTS** or **Debian 12**. If your data must stay in Oman, pick a
+data centre in Oman.
+
+**Mail:** to send email directly, the server needs outbound port 25 open and a
+**reverse DNS (PTR) record** for its IP set to `mail.your-domain`. Many cloud
+providers block port 25 by default; ask them to open it. Without it, use an
+SMTP relay (Stalwart supports one).
+
+## 2. Point your domain at the server
+
+At your DNS provider, create these records (replace `203.0.113.10` with the
+server's public IP, and `example.om` with your domain):
+
+| Type | Name           | Value                                               |
+| ---- | -------------- | --------------------------------------------------- |
+| A    | `example.om`   | `203.0.113.10`                                      |
+| A    | `*.example.om` | `203.0.113.10`                                      |
+| MX   | `example.om`   | `10 mail.example.om` (only with the `comms` bundle) |
+| TXT  | `example.om`   | `v=spf1 mx -all` (only with the `comms` bundle)     |
+
+DKIM and DMARC records come later from Stalwart's admin panel (step 7).
+Check with `dig +short cloud.example.om` that the wildcard resolves before you
+start; Let's Encrypt needs it.
+
+## 3. Prepare the server
+
+```sh
+# as root, or with sudo
+apt update && apt upgrade -y
+curl -fsSL https://get.docker.com | sh          # Docker Engine + Compose plugin
+adduser maktab && usermod -aG docker maktab     # a non-root user for the suite
+
+# firewall: SSH, web, mail, video calls, Git over SSH
+apt install -y ufw
+ufw allow OpenSSH
+ufw allow 80,443/tcp
+ufw allow 25,465,587,993,4190/tcp     # mail (comms bundle)
+ufw allow 10000/udp                   # Jitsi video (comms bundle)
+ufw allow 2222/tcp                    # Git over SSH (dev bundle)
+ufw enable
+```
+
+Docker publishes ports itself, so also make sure your provider's firewall (if it
+has one) allows the same ports.
+
+## 4. Install the suite
+
+```sh
+su - maktab
+git clone https://github.com/Tariq-AlNuaimi/maktab-suite.git
+cd maktab-suite
+./scripts/init-env.sh      # creates .env with fresh random secrets
+nano .env
+```
+
+In `.env`, set at least:
+
+| Variable           | Example                                  |
+| ------------------ | ---------------------------------------- |
+| `DOMAIN`           | `example.om`                             |
+| `PUBLIC_IP`        | `203.0.113.10`                           |
+| `ACME_EMAIL`       | your email, for certificate notices      |
+| `ADMIN_EMAIL`      | the first administrator's email          |
+| `COMPOSE_PROFILES` | `office,comms` (or `all`)                |
+| `AI_MODEL`         | `qwen3:4b`, or a bigger model with a GPU |
+
+Then start everything:
+
+```sh
+docker compose pull        # first download takes 5 to 20 minutes
+docker compose up -d
+docker compose ps          # wait until services show "running" / "healthy"
+```
+
+Optional Odoo add-ons (contracts and subscriptions, field service):
+
+```sh
+./scripts/odoo-addons.sh && docker compose restart odoo
+```
+
+## 5. First sign-in
+
+1. Open `https://example.om`. The portal should load with a valid certificate.
+2. Click **Sign in** and log in as `akadmin` with `AUTHENTIK_BOOTSTRAP_PASSWORD`
+   from `.env`. Change this password straight away (**Settings → Password**).
+3. In Authentik, open **Admin → Directory → Users** and create your users.
+   Turn on two-factor authentication for administrators
+   (**Settings → MFA devices**).
+4. Open each app's first-time page (see the README's **First sign-in** table):
+   Odoo's database wizard (choose **Oman**), Stalwart's setup wizard, and the
+   first-account pages of Chat, Wiki, Sign and Help Desk.
+
+## 6. Check that it works
+
+| Check                      | How                                                           |
+| -------------------------- | ------------------------------------------------------------- |
+| HTTPS on every app         | open `https://cloud.example.om`, `https://erp.example.om`, …  |
+| Single sign-on             | sign in once, then open PDF Tools: no second login            |
+| Drive, Tasks, Design, Code | each shows a button named after the suite: click it           |
+| Video calls                | start a meeting at `https://meet.example.om` with two devices |
+| Mail                       | send to and from an outside address; test at mail-tester.com  |
+
+## 7. Mail records (comms bundle)
+
+Sign in at `https://mailadmin.example.om` as `admin` with
+`STALWART_ADMIN_PASSWORD`, finish the setup wizard, add your domain, and copy
+the **DKIM** and **DMARC** records it shows into your DNS. Mail clients
+(Thunderbird, phones) connect to `mail.example.om` on IMAP 993 and SMTP 465/587.
+
+## 8. Backups
+
+```sh
+./scripts/backup.sh                 # writes ./backups/<date-time>/
+```
+
+Schedule it daily and copy the result off the server:
+
+```sh
+crontab -e
+# 02:30 every night, keep 14 days
+30 2 * * * cd ~/maktab-suite && ./scripts/backup.sh && find backups -maxdepth 1 -mtime +14 -exec rm -rf {} +
+```
+
+Copy `backups/` to another machine or object storage (for example with
+`rclone` or `restic`). **Also keep a copy of `.env`** somewhere safe and
+private: restored apps need the same secrets (for example Authentik's and
+Nextcloud's keys) to read their own data. Test a
+restore at least once (the README's **Operating it** section shows how).
+
+## 9. Updates
+
+- **Security updates of the server:** `apt install unattended-upgrades`.
+- **Apps:** image versions are pinned in `.env`. To upgrade one app, change its
+  `*_IMAGE` line, read that project's release notes, back up, then run
+  `docker compose pull <service> && docker compose up -d <service>`.
+- **Nextcloud and Odoo** must move one major version at a time.
+- **This repository:** `git pull`, compare `.env.example` with your `.env` for
+  new variables (`./scripts/init-env.sh` never overwrites an existing `.env`),
+  then `docker compose up -d`.
+
+## 10. Hardening checklist
+
+- [ ] `akadmin` password changed; MFA on for every administrator.
+- [ ] SSH: key login only (`PasswordAuthentication no`), root login off.
+- [ ] Only the ports in step 3 are open.
+- [ ] Off-site backups run nightly, and one restore has been tested.
+- [ ] Jitsi: enable authentication (`ENABLE_AUTH`) if meetings must not be
+      open to anyone with the link.
+- [ ] Grist: only trusted users create documents, or enable gVisor.
+- [ ] Consider a Docker socket proxy for Traefik on high-security hosts.
+
+## Troubleshooting
+
+| Symptom                               | Likely cause and fix                                                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Browser warns about the certificate   | DNS not pointing at the server yet, or port 80/443 blocked. Fix, then `docker compose restart traefik`.                      |
+| "Log in with …" button gives an error | The app cannot reach `https://auth.DOMAIN` from inside Docker. Check DNS from the server: `curl -I https://auth.example.om`. |
+| Code (Forgejo) has no SSO button      | `docker compose logs forgejo-setup`; re-run it with `docker compose up forgejo-setup` once Authentik is up.                  |
+| A service keeps restarting            | `docker compose logs --tail 50 <service>`. Most often: not enough RAM.                                                       |
+| Mail is rejected by Gmail or Outlook  | Missing PTR, SPF, DKIM or DMARC record (steps 1, 2 and 7).                                                                   |

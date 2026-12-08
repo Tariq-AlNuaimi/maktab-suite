@@ -35,6 +35,9 @@ bundle ([screenshot](docs/screenshots/sso-launcher.png)).
 ## Bundles
 
 Turn bundles on with `COMPOSE_PROFILES` in `.env` (for example `office,comms`, or `all`).
+Optional Odoo add-ons for **contracts & subscriptions** and **field service** come from the
+Odoo Community Association: run `./scripts/odoo-addons.sh`, restart Odoo, then install
+them from Odoo's Apps screen.
 
 | Bundle           | Apps                                                                                                                                        | Approx. RAM |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
@@ -45,6 +48,7 @@ Turn bundles on with `COMPOSE_PROFILES` in `.env` (for example `office,comms`, o
 | `business`       | Odoo: Accounting, Invoicing, CRM, Inventory, POS, HR, Website · Help Desk (Chatwoot)                                                        | 3 GB        |
 | `creative`       | Design (Penpot)                                                                                                                             | 1.5 GB      |
 | `ai`             | Private assistant (AnythingLLM + Ollama, model runs locally)                                                                                | 4–8 GB      |
+| `dev`            | Code & CI: Git hosting, code review, issues, packages, CI (Forgejo)                                                                         | 0.5 GB      |
 
 **Server sizing:** office + comms needs about 8 GB RAM and 4 vCPU. `all` needs
 **16 GB minimum, 32 GB recommended**, plus disk for your files.
@@ -54,7 +58,8 @@ Turn bundles on with `COMPOSE_PROFILES` in `.env` (for example `office,comms`, o
 ## Quick start
 
 Requirements: a Linux server with Docker Engine 24+ and the Compose plugin, a domain,
-and ports 80/443 open (plus 25/465/587/993 for mail and UDP 10000 for video).
+and ports 80/443 open (plus 25/465/587/993 for mail, UDP 10000 for video and 2222 for
+Git over SSH). **Step-by-step server guide: [docs/DEPLOY.md](docs/DEPLOY.md).**
 
 ```sh
 git clone https://github.com/Tariq-AlNuaimi/maktab-suite.git && cd maktab-suite
@@ -75,6 +80,7 @@ records for you.
 | `https://cloud.DOMAIN` (also has a **Log in with Authentik** button) | `admin`                                                                                                         | `NEXTCLOUD_ADMIN_PASSWORD`                                                        |
 | `https://erp.DOMAIN`                                                 | create the first database in the web wizard; choose country **Oman** for the Omani chart of accounts and 5% VAT | —                                                                                 |
 | `https://mailadmin.DOMAIN`                                           | `admin`                                                                                                         | `STALWART_ADMIN_PASSWORD`, then finish the setup wizard (IMAP/SMTP open after it) |
+| `https://git.DOMAIN` (or the SSO button)                             | `forgejo-admin`                                                                                                 | `FORGEJO_ADMIN_PASSWORD`                                                          |
 | `https://survey.DOMAIN/admin`                                        | `admin`                                                                                                         | `LIMESURVEY_ADMIN_PASSWORD`                                                       |
 | Chat, Tasks, Wiki, Sign, Help Desk, Design, AI                       | the first account you create becomes admin                                                                      | —                                                                                 |
 
@@ -91,11 +97,11 @@ Set `DOMAIN=maktab.localhost` and `COMPOSE_PROFILES=office`, then
 
 ## How sign-in works
 
-| Mode                                         | Apps                                                                               | What the user sees                                                                                                                                                       |
-| -------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI                                 | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login.                   |
-| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud) · Tasks (Vikunja) · Design (Penpot) | A sign-in button named after the suite. Nextcloud's desktop and mobile sync apps keep working.                                                                           |
-| **App's own accounts**                       | Chat, Wiki, Sign, Survey, ERP, Help Desk, Webmail                                  | Each app has its own login. Wiki.js and Odoo can use OIDC: add a provider in Authentik, then connect it in the app's admin settings. Mattermost Team Edition has no SSO. |
+| Mode                                         | Apps                                                                                                | What the user sees                                                                                                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI                                                  | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login.                   |
+| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud) · Tasks (Vikunja) · Design (Penpot) · Code (Forgejo) | A sign-in button named after the suite. Nextcloud's desktop and mobile sync apps keep working.                                                                           |
+| **App's own accounts**                       | Chat, Wiki, Sign, Survey, ERP, Help Desk, Webmail                                                   | Each app has its own login. Wiki.js and Odoo can use OIDC: add a provider in Authentik, then connect it in the app's admin settings. Mattermost Team Edition has no SSO. |
 
 OIDC sign-in needs a real domain: the apps fetch `https://auth.DOMAIN` from inside
 their containers, which cannot work with `*.localhost`.
@@ -133,8 +139,8 @@ The `db-init` service creates its database automatically.
 ## Security notes
 
 - Every secret is generated by `scripts/init-env.sh`. `.env` is git-ignored; never commit it.
-- Only Traefik (80/443), mail (25/465/587/993/4190) and Jitsi media (UDP 10000) are
-  published. Databases and caches are reachable only on the internal Docker network.
+- Only Traefik (80/443), mail (25/465/587/993/4190), Jitsi media (UDP 10000) and Git
+  over SSH (2222) are published. Databases and caches are reachable only on the internal Docker network.
 - The portal sends a strict Content-Security-Policy and makes no third-party requests.
 - Jitsi rooms are open to anyone with the link. For authenticated meetings, enable
   Jitsi's JWT or internal auth (`ENABLE_AUTH`).
@@ -156,11 +162,12 @@ The `db-init` service creates its database automatically.
 ```
 compose.yaml              entry point (includes stacks/*)
 stacks/core.yaml          Traefik, Authentik, PostgreSQL, Valkey, portal, db-init
-stacks/<bundle>.yaml      office, comms, productivity, business, creative, ai
+stacks/<bundle>.yaml      office, comms, productivity, business, creative, ai, dev
 config/                   per-app configuration and first-boot hooks
 portal/                   static bilingual portal (edit brand.js / apps.js to rebrand)
-scripts/                  init-env.sh, backup.sh
+scripts/                  init-env.sh, backup.sh, odoo-addons.sh
 docs/APPS.md              app map, licences, roadmap
+docs/DEPLOY.md            server deployment guide
 ```
 
 ## Contributing
