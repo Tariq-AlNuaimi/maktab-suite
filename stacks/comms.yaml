@@ -1,0 +1,174 @@
+# Communication bundle: Mail server (Stalwart) + Webmail (Roundcube),
+# Meet (Jitsi), Chat (Mattermost), Sign (DocuSeal).
+
+x-jitsi-env: &jitsi-env
+  TZ: ${TZ}
+  PUBLIC_URL: https://meet.${DOMAIN}
+  XMPP_DOMAIN: meet.jitsi
+  XMPP_AUTH_DOMAIN: auth.meet.jitsi
+  XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+  XMPP_MUC_DOMAIN: muc.meet.jitsi
+  XMPP_GUEST_DOMAIN: guest.meet.jitsi
+  XMPP_SERVER: xmpp.meet.jitsi
+  XMPP_BOSH_URL_BASE: http://xmpp.meet.jitsi:5280
+  JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD}
+  JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD}
+  ENABLE_LETSENCRYPT: "0"
+  DISABLE_HTTPS: "1"
+  ENABLE_HTTP_REDIRECT: "0"
+  DEFAULT_LANGUAGE: ar
+  ENABLE_PREJOIN_PAGE: "1"
+
+services:
+  # ---- Mail --------------------------------------------------------------
+  # SMTP/IMAP are published directly (not via Traefik). Admin UI: mailadmin.DOMAIN.
+  # First login: `docker compose logs stalwart` prints the generated admin password.
+  stalwart:
+    image: ${STALWART_IMAGE}
+    restart: unless-stopped
+    profiles: [comms, all]
+    hostname: mail.${DOMAIN}
+    ports:
+      - "25:25"
+      - "465:465"
+      - "587:587"
+      - "993:993"
+      - "4190:4190"
+    volumes:
+      - stalwart:/opt/stalwart
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.mailadmin.rule=Host(`mailadmin.${DOMAIN}`)
+      - traefik.http.routers.mailadmin.entrypoints=websecure
+      - traefik.http.routers.mailadmin.middlewares=authentik@docker
+      - traefik.http.services.mailadmin.loadbalancer.server.port=8080
+
+  roundcube:
+    image: ${ROUNDCUBE_IMAGE}
+    restart: unless-stopped
+    profiles: [comms, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      SUITE_NAME: ${SUITE_NAME}
+      ROUNDCUBEMAIL_DB_TYPE: pgsql
+      ROUNDCUBEMAIL_DB_HOST: postgres
+      ROUNDCUBEMAIL_DB_NAME: roundcube
+      ROUNDCUBEMAIL_DB_USER: roundcube
+      ROUNDCUBEMAIL_DB_PASSWORD: ${DB_PASS_ROUNDCUBE}
+      ROUNDCUBEMAIL_DEFAULT_HOST: ssl://stalwart
+      ROUNDCUBEMAIL_DEFAULT_PORT: "993"
+      ROUNDCUBEMAIL_SMTP_SERVER: tls://stalwart
+      ROUNDCUBEMAIL_SMTP_PORT: "587"
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,markasjunk
+      ROUNDCUBEMAIL_SKIN: elastic
+    volumes:
+      - ./config/roundcube/maktab.inc.php:/var/roundcube/config/maktab.inc.php:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.mail.rule=Host(`mail.${DOMAIN}`)
+      - traefik.http.routers.mail.entrypoints=websecure
+      - traefik.http.services.mail.loadbalancer.server.port=80
+
+  # ---- Meet (Jitsi) ------------------------------------------------------
+  jitsi-web:
+    image: jitsi/web:${JITSI_TAG}
+    restart: unless-stopped
+    profiles: [comms, all]
+    environment: *jitsi-env
+    volumes:
+      - jitsi-web:/config
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.meet.rule=Host(`meet.${DOMAIN}`)
+      - traefik.http.routers.meet.entrypoints=websecure
+      - traefik.http.services.meet.loadbalancer.server.port=80
+
+  jitsi-prosody:
+    image: jitsi/prosody:${JITSI_TAG}
+    restart: unless-stopped
+    profiles: [comms, all]
+    environment: *jitsi-env
+    volumes:
+      - jitsi-prosody:/config
+    networks:
+      default:
+        aliases: [xmpp.meet.jitsi]
+
+  jitsi-jicofo:
+    image: jitsi/jicofo:${JITSI_TAG}
+    restart: unless-stopped
+    profiles: [comms, all]
+    environment: *jitsi-env
+    depends_on: [jitsi-prosody]
+
+  jitsi-jvb:
+    image: jitsi/jvb:${JITSI_TAG}
+    restart: unless-stopped
+    profiles: [comms, all]
+    environment:
+      <<: *jitsi-env
+      JVB_ADVERTISE_IPS: ${PUBLIC_IP}
+      JVB_PORT: "10000"
+    ports:
+      - "10000:10000/udp"
+    depends_on: [jitsi-prosody]
+
+  # ---- Chat (Mattermost Team Edition) -------------------------------------
+  mattermost:
+    image: ${MATTERMOST_IMAGE}
+    restart: unless-stopped
+    profiles: [comms, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: ${TZ}
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: postgres://mattermost:${DB_PASS_MATTERMOST}@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
+      MM_SERVICESETTINGS_SITEURL: https://chat.${DOMAIN}
+      MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE: ar
+      MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE: ar
+      MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
+    volumes:
+      - mattermost-config:/mattermost/config
+      - mattermost-data:/mattermost/data
+      - mattermost-plugins:/mattermost/plugins
+      - mattermost-client-plugins:/mattermost/client/plugins
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.chat.rule=Host(`chat.${DOMAIN}`)
+      - traefik.http.routers.chat.entrypoints=websecure
+      - traefik.http.services.chat.loadbalancer.server.port=8065
+
+  # ---- Sign (DocuSeal) ---------------------------------------------------
+  docuseal:
+    image: ${DOCUSEAL_IMAGE}
+    restart: unless-stopped
+    profiles: [comms, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      HOST: sign.${DOMAIN}
+      FORCE_SSL: "true"
+      DATABASE_URL: ${DOCUSEAL_DB_URL}
+      SECRET_KEY_BASE: ${DOCUSEAL_SECRET_KEY_BASE}
+    volumes:
+      - docuseal:/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.sign.rule=Host(`sign.${DOMAIN}`)
+      - traefik.http.routers.sign.entrypoints=websecure
+      - traefik.http.services.sign.loadbalancer.server.port=3000
+
+volumes:
+  stalwart:
+  jitsi-web:
+  jitsi-prosody:
+  mattermost-config:
+  mattermost-data:
+  mattermost-plugins:
+  mattermost-client-plugins:
+  docuseal:

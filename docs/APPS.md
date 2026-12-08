@@ -1,0 +1,70 @@
+# App map
+
+Every app in Maktab Suite is an existing, mature open-source project. Maktab adds
+the glue: one gateway, one login, one database server, one portal, and Arabic/RTL
+defaults.
+
+| Area          | App                                                                                                                      | Open-source project                                                                                                                         | Licence                    | Sub-domain                          | Bundle       | Sign-in                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ----------------------------------- | ------------ | ----------------------------------------- |
+| Office        | Drive, Calendar, Contacts, Notes, Boards, Tasks                                                                          | [Nextcloud](https://github.com/nextcloud/server)                                                                                            | AGPL-3.0                   | `cloud.`                            | office       | SSO (OIDC, auto-configured) + local admin |
+| Office        | Docs, Sheets, Slides (Word/Excel/PowerPoint)                                                                             | [Collabora Online (CODE)](https://github.com/CollaboraOnline/online)                                                                        | MPL-2.0                    | `office.` (used from Drive)         | office       | via Drive                                 |
+| Office        | PDF tools, OCR                                                                                                           | [Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF)                                                                              | MIT (open-core)            | `pdf.`                              | office       | SSO gateway                               |
+| Office        | Records (spreadsheet-database)                                                                                           | [Grist](https://github.com/gristlabs/grist-core) (`grist-oss` image)                                                                        | Apache-2.0                 | `records.`                          | office       | SSO (trusted header)                      |
+| Office        | Diagrams                                                                                                                 | [draw.io](https://github.com/jgraph/drawio)                                                                                                 | Apache-2.0                 | `diagrams.`                         | office       | SSO gateway                               |
+| Office        | Whiteboard                                                                                                               | [Excalidraw](https://github.com/excalidraw/excalidraw)                                                                                      | MIT                        | `whiteboard.`                       | office       | SSO gateway                               |
+| Communication | Mail server (SMTP/IMAP/JMAP, spam filter)                                                                                | [Stalwart](https://github.com/stalwartlabs/stalwart)                                                                                        | AGPL-3.0 (open-core)       | `mailadmin.` + ports 25/465/587/993 | comms        | SSO gateway + Stalwart admin              |
+| Communication | Webmail                                                                                                                  | [Roundcube](https://github.com/roundcube/roundcubemail)                                                                                     | GPL-3.0                    | `mail.`                             | comms        | mailbox password                          |
+| Communication | Meet (video)                                                                                                             | [Jitsi Meet](https://github.com/jitsi/docker-jitsi-meet)                                                                                    | Apache-2.0                 | `meet.` + UDP 10000                 | comms        | open rooms (see SECURITY)                 |
+| Communication | Chat                                                                                                                     | [Mattermost Team Edition](https://github.com/mattermost/mattermost)                                                                         | MIT binaries / AGPL source | `chat.`                             | comms        | own accounts                              |
+| Communication | E-signature                                                                                                              | [DocuSeal](https://github.com/docusealco/docuseal)                                                                                          | AGPL-3.0                   | `sign.`                             | comms        | own accounts                              |
+| Productivity  | Tasks & Projects (list, Kanban, Gantt)                                                                                   | [Vikunja](https://github.com/go-vikunja/vikunja)                                                                                            | AGPL-3.0                   | `tasks.`                            | productivity | own accounts (OIDC possible)              |
+| Productivity  | Wiki                                                                                                                     | [Wiki.js](https://github.com/requarks/wiki)                                                                                                 | AGPL-3.0                   | `wiki.`                             | productivity | own accounts (OIDC possible)              |
+| Productivity  | Surveys                                                                                                                  | [LimeSurvey](https://github.com/LimeSurvey/LimeSurvey)                                                                                      | GPL-2.0                    | `survey.`                           | productivity | own accounts                              |
+| Business      | Accounting, Invoicing, Expenses, CRM, Sales, Purchase, Inventory, POS, HR, Recruitment, Time Off, Fleet, Website builder | [Odoo Community](https://github.com/odoo/odoo)                                                                                              | LGPL-3.0                   | `erp.`                              | business     | own accounts                              |
+| Business      | Help desk / customer inbox                                                                                               | [Chatwoot](https://github.com/chatwoot/chatwoot) (`-ce` image)                                                                              | MIT                        | `helpdesk.`                         | business     | own accounts                              |
+| Creative      | UI design, prototyping, vector                                                                                           | [Penpot](https://github.com/penpot/penpot)                                                                                                  | MPL-2.0                    | `design.`                           | creative     | own accounts (OIDC possible)              |
+| AI            | Private assistant + document Q&A                                                                                         | [AnythingLLM](https://github.com/Mintplex-Labs/anything-llm) + [Ollama](https://github.com/ollama/ollama)                                   | MIT                        | `ai.`                               | ai           | SSO gateway + own accounts                |
+| Platform      | Reverse proxy + automatic HTTPS                                                                                          | [Traefik](https://github.com/traefik/traefik)                                                                                               | MIT                        | —                                   | core         | —                                         |
+| Platform      | Single sign-on, user directory, app launcher                                                                             | [Authentik](https://github.com/goauthentik/authentik)                                                                                       | MIT (open-core)            | `auth.`                             | core         | —                                         |
+| Platform      | Database / cache                                                                                                         | [PostgreSQL](https://www.postgresql.org/) + [pgvector](https://github.com/pgvector/pgvector), [Valkey](https://github.com/valkey-io/valkey) | PostgreSQL / BSD-3         | —                                   | core         | —                                         |
+
+**Open-core note:** Authentik, Stalwart and Stirling-PDF ship optional paid
+features in the same image. They are off unless you buy a licence. Everything this
+suite configures uses only the open-source features.
+
+**Deliberately not used:** NocoDB (licence changed to a source-available
+"Sustainable Use License" in January 2026) and Open WebUI (BSD-3 plus a
+branding clause; its maintainers say it is not OSI-compliant). Grist and AnythingLLM
+replace them.
+
+## Desktop companions (no server needed)
+
+Photo, video, audio, 3D and CAD work is far better served by desktop software than
+by browser clones. The portal links to these under **Desktop apps**:
+
+| Need                                     | App         | Licence  |
+| ---------------------------------------- | ----------- | -------- |
+| Offline office suite                     | LibreOffice | MPL-2.0  |
+| Desktop mail and calendar                | Thunderbird | MPL-2.0  |
+| Photo editing                            | GIMP        | GPL-3.0  |
+| Vector graphics                          | Inkscape    | GPL-2.0  |
+| Video editing                            | Kdenlive    | GPL-3.0  |
+| Audio                                    | Audacity    | GPL-3.0  |
+| 3D                                       | Blender     | GPL-3.0  |
+| CAD / parametric / building design (BIM) | FreeCAD     | LGPL-2.0 |
+| Circuits / PCB                           | KiCad       | GPL-3.0  |
+| API testing                              | Bruno       | MIT      |
+
+Nextcloud's desktop and mobile apps (Windows, macOS, Linux, Android, iOS) give
+offline file sync. Mattermost, Jitsi and Thunderbird also have desktop and mobile
+apps.
+
+## Not included yet (roadmap)
+
+| Capability                                    | Candidate open-source project                                    | Why it is not in v1                                                        |
+| --------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Online payments (Thawani, cards)              | Odoo payment providers / a custom module                         | Thawani has no open-source Odoo connector; it needs a small custom module. |
+| Subscription billing for selling the suite    | [Lago](https://github.com/getlago/lago) (AGPL-3.0)               | Only needed if you resell the suite as SaaS.                               |
+| Games                                         | [Lichess](https://github.com/lichess-org/lila) (AGPL-3.0)        | Heavy to self-host; link to lichess.org instead.                           |
+| Shifts / field service / property / childcare | Odoo Community community modules ([OCA](https://github.com/OCA)) | Install per need from inside Odoo.                                         |
+| Cap table                                     | —                                                                | No mature open-source option.                                              |

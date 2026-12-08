@@ -1,0 +1,79 @@
+# Productivity bundle: Tasks & Projects (Vikunja), Wiki (Wiki.js), Survey (LimeSurvey).
+# Notes and Boards live in Nextcloud (office bundle).
+
+services:
+  vikunja:
+    image: ${VIKUNJA_IMAGE}
+    restart: unless-stopped
+    profiles: [productivity, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      VIKUNJA_SERVICE_PUBLICURL: https://tasks.${DOMAIN}/
+      VIKUNJA_SERVICE_JWTSECRET: ${VIKUNJA_JWT_SECRET}
+      VIKUNJA_SERVICE_TIMEZONE: ${TZ}
+      VIKUNJA_DATABASE_TYPE: postgres
+      VIKUNJA_DATABASE_HOST: postgres
+      VIKUNJA_DATABASE_USER: vikunja
+      VIKUNJA_DATABASE_PASSWORD: ${DB_PASS_VIKUNJA}
+      VIKUNJA_DATABASE_DATABASE: vikunja
+    volumes:
+      - vikunja-files:/app/vikunja/files
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.tasks.rule=Host(`tasks.${DOMAIN}`)
+      - traefik.http.routers.tasks.entrypoints=websecure
+      - traefik.http.services.tasks.loadbalancer.server.port=3456
+
+  wikijs:
+    image: ${WIKIJS_IMAGE}
+    restart: unless-stopped
+    profiles: [productivity, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      DB_TYPE: postgres
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: wikijs
+      DB_PASS: ${DB_PASS_WIKIJS}
+      DB_NAME: wikijs
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.wiki.rule=Host(`wiki.${DOMAIN}`)
+      - traefik.http.routers.wiki.entrypoints=websecure
+      - traefik.http.services.wiki.loadbalancer.server.port=3000
+
+  limesurvey:
+    image: ${LIMESURVEY_IMAGE}
+    restart: unless-stopped
+    profiles: [productivity, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      DB_TYPE: pgsql
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: limesurvey
+      DB_USERNAME: limesurvey
+      DB_PASSWORD: ${DB_PASS_LIMESURVEY}
+      ADMIN_USER: admin
+      ADMIN_NAME: Administrator
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${LIMESURVEY_ADMIN_PASSWORD}
+      PUBLIC_URL: https://survey.${DOMAIN}
+      URL_FORMAT: path
+    volumes:
+      - limesurvey-upload:/var/www/html/upload/surveys
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.survey.rule=Host(`survey.${DOMAIN}`)
+      - traefik.http.routers.survey.entrypoints=websecure
+      - traefik.http.services.survey.loadbalancer.server.port=8080
+
+volumes:
+  vikunja-files:
+  limesurvey-upload:

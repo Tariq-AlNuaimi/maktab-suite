@@ -1,0 +1,76 @@
+# Creative bundle: Design / prototyping / vector (Penpot).
+# Diagrams and Whiteboard are in the office bundle. Photo, video, audio, 3D and
+# CAD are best served by open-source desktop apps — see docs/APPS.md.
+
+x-penpot-env: &penpot-env
+  PENPOT_FLAGS: enable-login-with-password disable-email-verification enable-prepl-server disable-onboarding-questions
+  PENPOT_PUBLIC_URI: https://design.${DOMAIN}
+  PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
+  PENPOT_HTTP_SERVER_MAX_BODY_SIZE: "367001600"
+  PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: "367001600"
+  PENPOT_TELEMETRY_ENABLED: "false"
+
+services:
+  penpot-frontend:
+    image: penpotapp/frontend:${PENPOT_TAG}
+    restart: unless-stopped
+    profiles: [creative, all]
+    depends_on: [penpot-backend, penpot-exporter]
+    environment:
+      <<: *penpot-env
+      PENPOT_BACKEND_URI: http://penpot-backend:6060
+      PENPOT_EXPORTER_URI: http://penpot-exporter:6061
+    volumes:
+      - penpot-assets:/opt/data/assets
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.design.rule=Host(`design.${DOMAIN}`)
+      - traefik.http.routers.design.entrypoints=websecure
+      - traefik.http.services.design.loadbalancer.server.port=8080
+
+  penpot-backend:
+    image: penpotapp/backend:${PENPOT_TAG}
+    restart: unless-stopped
+    profiles: [creative, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      penpot-valkey:
+        condition: service_healthy
+    environment:
+      <<: *penpot-env
+      PENPOT_DATABASE_URI: postgresql://postgres/penpot
+      PENPOT_DATABASE_USERNAME: penpot
+      PENPOT_DATABASE_PASSWORD: ${DB_PASS_PENPOT}
+      PENPOT_REDIS_URI: redis://penpot-valkey/0
+      PENPOT_OBJECTS_STORAGE_BACKEND: fs
+      PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
+    volumes:
+      - penpot-assets:/opt/data/assets
+
+  penpot-exporter:
+    image: penpotapp/exporter:${PENPOT_TAG}
+    restart: unless-stopped
+    profiles: [creative, all]
+    depends_on:
+      penpot-valkey:
+        condition: service_healthy
+    environment:
+      <<: *penpot-env
+      PENPOT_INTERNAL_URI: http://penpot-frontend:8080
+      PENPOT_REDIS_URI: redis://penpot-valkey/0
+
+  # Penpot keeps its own small cache (it uses Valkey pub/sub heavily).
+  penpot-valkey:
+    image: ${VALKEY_IMAGE}
+    restart: unless-stopped
+    profiles: [creative, all]
+    command: ["valkey-server", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lfu"]
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  penpot-assets:

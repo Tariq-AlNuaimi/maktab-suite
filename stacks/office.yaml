@@ -1,0 +1,141 @@
+# Office bundle: Drive/Calendar/Contacts/Notes/Boards (Nextcloud), Docs/Sheets/Slides
+# (Collabora Online inside Nextcloud), PDF tools, Records, Diagrams, Whiteboard.
+
+x-nextcloud: &nextcloud
+  image: ${NEXTCLOUD_IMAGE}
+  restart: unless-stopped
+  profiles: [office, all]
+  volumes:
+    - nextcloud:/var/www/html
+    - ./config/nextcloud/post-installation.sh:/docker-entrypoint-hooks.d/post-installation/maktab.sh:ro
+  environment: &nextcloud-env
+    POSTGRES_HOST: postgres
+    POSTGRES_DB: nextcloud
+    POSTGRES_USER: nextcloud
+    POSTGRES_PASSWORD: ${DB_PASS_NEXTCLOUD}
+    NEXTCLOUD_ADMIN_USER: admin
+    NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD}
+    NEXTCLOUD_TRUSTED_DOMAINS: cloud.${DOMAIN}
+    REDIS_HOST: valkey
+    REDIS_HOST_PASSWORD: ${VALKEY_PASSWORD}
+    OVERWRITEPROTOCOL: https
+    OVERWRITECLIURL: https://cloud.${DOMAIN}
+    TRUSTED_PROXIES: 172.16.0.0/12 10.0.0.0/8 192.168.0.0/16
+    PHP_UPLOAD_LIMIT: 16G
+    PHP_MEMORY_LIMIT: 1G
+    DEFAULT_PHONE_REGION: OM
+    # read by config/nextcloud/post-installation.sh
+    MAKTAB_DOMAIN: ${DOMAIN}
+    NEXTCLOUD_OIDC_CLIENT_SECRET: ${NEXTCLOUD_OIDC_CLIENT_SECRET}
+  depends_on:
+    db-init:
+      condition: service_completed_successfully
+    valkey:
+      condition: service_healthy
+
+services:
+  nextcloud:
+    <<: *nextcloud
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.cloud.rule=Host(`cloud.${DOMAIN}`)
+      - traefik.http.routers.cloud.entrypoints=websecure
+      - traefik.http.routers.cloud.middlewares=cloud-dav
+      - traefik.http.middlewares.cloud-dav.redirectregex.regex=^https://(.*)/.well-known/(?:card|cal)dav
+      - traefik.http.middlewares.cloud-dav.redirectregex.replacement=https://$${1}/remote.php/dav/
+      - traefik.http.middlewares.cloud-dav.redirectregex.permanent=true
+      - traefik.http.services.cloud.loadbalancer.server.port=80
+
+  nextcloud-cron:
+    <<: *nextcloud
+    entrypoint: /cron.sh
+    volumes:
+      - nextcloud:/var/www/html
+
+  collabora:
+    image: ${COLLABORA_IMAGE}
+    restart: unless-stopped
+    profiles: [office, all]
+    cap_add: [MKNOD]
+    environment:
+      aliasgroup1: https://cloud.${DOMAIN}:443
+      server_name: office.${DOMAIN}
+      # net.proto=IPv4 keeps it working on hosts with IPv6 disabled
+      extra_params: --o:ssl.enable=false --o:ssl.termination=true --o:net.proto=IPv4
+      username: admin
+      password: ${COLLABORA_ADMIN_PASSWORD}
+      dictionaries: ar en_US en_GB
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.office.rule=Host(`office.${DOMAIN}`)
+      - traefik.http.routers.office.entrypoints=websecure
+      - traefik.http.services.office.loadbalancer.server.port=9980
+
+  stirling-pdf:
+    image: ${STIRLING_IMAGE}
+    restart: unless-stopped
+    profiles: [office, all]
+    environment:
+      SECURITY_ENABLELOGIN: "false"
+      SYSTEM_DEFAULTLOCALE: ar_AR
+      SYSTEM_ENABLEANALYTICS: "false"
+    volumes:
+      - stirling-config:/configs
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.pdf.rule=Host(`pdf.${DOMAIN}`)
+      - traefik.http.routers.pdf.entrypoints=websecure
+      - traefik.http.routers.pdf.middlewares=authentik@docker
+      - traefik.http.services.pdf.loadbalancer.server.port=8080
+
+  grist:
+    image: ${GRIST_IMAGE}
+    restart: unless-stopped
+    profiles: [office, all]
+    environment:
+      APP_HOME_URL: https://records.${DOMAIN}
+      GRIST_SESSION_SECRET: ${GRIST_SESSION_SECRET}
+      GRIST_SINGLE_ORG: maktab
+      GRIST_DEFAULT_EMAIL: ${ADMIN_EMAIL}
+      GRIST_ADMIN_EMAIL: ${ADMIN_EMAIL}
+      # configured entirely by env, so skip the first-run "boot key" wizard
+      GRIST_IN_SERVICE: "true"
+      GRIST_FORWARD_AUTH_HEADER: X-authentik-email
+      GRIST_FORWARD_AUTH_LOGOUT_PATH: outpost.goauthentik.io/sign_out
+      GRIST_FORCE_LOGIN: "true"
+      GRIST_TELEMETRY_LEVEL: "off"
+    volumes:
+      - grist:/persist
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.records.rule=Host(`records.${DOMAIN}`)
+      - traefik.http.routers.records.entrypoints=websecure
+      - traefik.http.routers.records.middlewares=authentik@docker
+      - traefik.http.services.records.loadbalancer.server.port=8484
+
+  drawio:
+    image: ${DRAWIO_IMAGE}
+    restart: unless-stopped
+    profiles: [office, all]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.diagrams.rule=Host(`diagrams.${DOMAIN}`)
+      - traefik.http.routers.diagrams.entrypoints=websecure
+      - traefik.http.routers.diagrams.middlewares=authentik@docker
+      - traefik.http.services.diagrams.loadbalancer.server.port=8080
+
+  excalidraw:
+    image: ${EXCALIDRAW_IMAGE}
+    restart: unless-stopped
+    profiles: [office, all]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.whiteboard.rule=Host(`whiteboard.${DOMAIN}`)
+      - traefik.http.routers.whiteboard.entrypoints=websecure
+      - traefik.http.routers.whiteboard.middlewares=authentik@docker
+      - traefik.http.services.whiteboard.loadbalancer.server.port=80
+
+volumes:
+  nextcloud:
+  stirling-config:
+  grist:

@@ -1,0 +1,169 @@
+# Core: reverse proxy + TLS (Traefik), single sign-on (Authentik),
+# shared PostgreSQL + Valkey, and the bilingual portal. Always runs.
+
+x-authentik-env: &authentik-env
+  AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?run scripts/init-env.sh}
+  AUTHENTIK_POSTGRESQL__HOST: postgres
+  AUTHENTIK_POSTGRESQL__NAME: authentik
+  AUTHENTIK_POSTGRESQL__USER: authentik
+  AUTHENTIK_POSTGRESQL__PASSWORD: ${DB_PASS_AUTHENTIK}
+  AUTHENTIK_BOOTSTRAP_EMAIL: ${ADMIN_EMAIL}
+  AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD}
+  AUTHENTIK_WEB__BASE_URL: https://auth.${DOMAIN}
+  # bind IPv4 explicitly: the default [::] fails on hosts with IPv6 disabled
+  AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9000
+  AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
+  AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
+  AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+  AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+  # read by the blueprint in config/authentik/blueprints
+  DOMAIN: ${DOMAIN}
+  SUITE_NAME: ${SUITE_NAME}
+  NEXTCLOUD_OIDC_CLIENT_SECRET: ${NEXTCLOUD_OIDC_CLIENT_SECRET}
+
+services:
+  traefik:
+    image: ${TRAEFIK_IMAGE}
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=maktab_default
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=le
+      - --entrypoints.websecure.transport.respondingTimeouts.readTimeout=600s
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL}
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.le.acme.tlschallenge=true
+      - --api.dashboard=false
+      - --log.level=WARN
+      - --accesslog=false
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+
+  postgres:
+    image: ${POSTGRES_IMAGE}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh}
+      TZ: ${TZ}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Idempotent: creates/updates one role + database per enabled app on every `up`.
+  db-init:
+    image: ${POSTGRES_IMAGE}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DB_PASS_AUTHENTIK: ${DB_PASS_AUTHENTIK}
+      DB_PASS_NEXTCLOUD: ${DB_PASS_NEXTCLOUD}
+      DB_PASS_ROUNDCUBE: ${DB_PASS_ROUNDCUBE}
+      DB_PASS_MATTERMOST: ${DB_PASS_MATTERMOST}
+      DB_PASS_DOCUSEAL: ${DB_PASS_DOCUSEAL}
+      DB_PASS_VIKUNJA: ${DB_PASS_VIKUNJA}
+      DB_PASS_WIKIJS: ${DB_PASS_WIKIJS}
+      DB_PASS_LIMESURVEY: ${DB_PASS_LIMESURVEY}
+      DB_PASS_ODOO: ${DB_PASS_ODOO}
+      DB_PASS_CHATWOOT: ${DB_PASS_CHATWOOT}
+      DB_PASS_PENPOT: ${DB_PASS_PENPOT}
+    volumes:
+      - ./config/postgres/init-dbs.sh:/init-dbs.sh:ro
+    entrypoint: ["sh", "/init-dbs.sh"]
+
+  valkey:
+    image: ${VALKEY_IMAGE}
+    restart: unless-stopped
+    command:
+      [
+        "valkey-server",
+        "--requirepass",
+        "${VALKEY_PASSWORD:?run scripts/init-env.sh}",
+        "--save",
+        "60",
+        "1",
+      ]
+    volumes:
+      - valkey:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'valkey-cli -a "$${VALKEY_PASSWORD}" --no-auth-warning ping | grep PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD}
+
+  authentik-server:
+    image: ${AUTHENTIK_IMAGE}
+    restart: unless-stopped
+    command: server
+    shm_size: 512mb
+    environment: *authentik-env
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - authentik-data:/data
+      - ./config/authentik/blueprints:/blueprints/custom:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.auth.rule=Host(`auth.${DOMAIN}`)
+      - traefik.http.routers.auth.entrypoints=websecure
+      - traefik.http.services.auth.loadbalancer.server.port=9000
+      # Forward-auth middleware: put `authentik@docker` on any router to require SSO.
+      - traefik.http.middlewares.authentik.forwardauth.address=http://authentik-server:9000/outpost.goauthentik.io/auth/traefik
+      - traefik.http.middlewares.authentik.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.authentik.forwardauth.authResponseHeaders=X-authentik-username,X-authentik-groups,X-authentik-email,X-authentik-name,X-authentik-uid
+      # every protected host also needs the outpost callback path
+      - traefik.http.routers.auth-outpost.rule=HostRegexp(`^.+\.${DOMAIN}$$`) && PathPrefix(`/outpost.goauthentik.io/`)
+      - traefik.http.routers.auth-outpost.entrypoints=websecure
+      - traefik.http.routers.auth-outpost.priority=1000
+      - traefik.http.routers.auth-outpost.service=auth
+
+  authentik-worker:
+    image: ${AUTHENTIK_IMAGE}
+    restart: unless-stopped
+    command: worker
+    environment: *authentik-env
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - authentik-data:/data
+      - ./config/authentik/blueprints:/blueprints/custom:ro
+
+  portal:
+    image: ${NGINX_IMAGE}
+    restart: unless-stopped
+    volumes:
+      - ./portal:/usr/share/nginx/html:ro
+      - ./config/portal/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.portal.rule=Host(`${DOMAIN}`) || Host(`www.${DOMAIN}`)
+      - traefik.http.routers.portal.entrypoints=websecure
+      - traefik.http.services.portal.loadbalancer.server.port=80
+
+volumes:
+  letsencrypt:
+  postgres:
+  valkey:
+  authentik-data:

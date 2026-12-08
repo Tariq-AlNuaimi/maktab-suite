@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Maktab Suite</title>
+    <meta
+      name="description"
+      content="Open-source office suite: documents, mail, meetings, accounting, CRM and more."
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#apps" data-i18n="skip">تخطَّ إلى التطبيقات</a>
+    <header class="top">
+      <div class="wrap top-row">
+        <a class="logo" href="./" aria-label="home">
+          <img src="favicon.svg" alt="" width="32" height="32" />
+          <span data-brand="name"></span>
+        </a>
+        <nav class="top-actions">
+          <button type="button" class="btn ghost" id="lang-toggle" aria-label="Switch language">
+            English
+          </button>
+          <a class="btn primary" id="signin" data-i18n="signin" href="#">تسجيل الدخول</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap">
+          <h1 data-brand="name"></h1>
+          <p class="lead" data-brand="tagline"></p>
+          <div class="hero-actions">
+            <a class="btn primary lg" id="open-library" data-i18n="openApps" href="#"
+              >افتح تطبيقاتي</a
+            >
+            <a class="btn ghost lg" href="#apps" data-i18n="browse">تصفّح التطبيقات</a>
+          </div>
+          <ul class="pills" aria-label="highlights">
+            <li data-i18n="p1">حساب واحد لكل التطبيقات</li>
+            <li data-i18n="p2">بياناتك على خادمك</li>
+            <li data-i18n="p3">مفتوح المصدر بالكامل</li>
+            <li data-i18n="p4">عربي وإنجليزي</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="apps" class="apps">
+        <div class="wrap">
+          <div class="apps-head">
+            <h2 data-i18n="allApps">كل التطبيقات</h2>
+            <label class="search">
+              <span class="sr-only" data-i18n="search">بحث</span>
+              <input
+                id="q"
+                type="search"
+                autocomplete="off"
+                data-i18n-placeholder="searchPh"
+                placeholder="ابحث عن تطبيق…"
+              />
+            </label>
+          </div>
+          <div class="tabs" role="tablist" id="tabs"></div>
+          <p class="count" id="count" aria-live="polite"></p>
+          <ul class="grid" id="grid"></ul>
+          <p class="empty" id="empty" hidden data-i18n="noResults">لا توجد تطبيقات مطابقة.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <p>
+          <span data-brand="name"></span> ·
+          <span data-i18n="builtOn"
+            >مبني على مشاريع مفتوحة المصدر — الأسماء والعلامات التجارية تعود لأصحابها.</span
+          >
+        </p>
+        <p>
+          <a href="https://github.com/" id="source-link" data-i18n="source"
+            >الشيفرة المصدرية والتراخيص</a
+          >
+        </p>
+      </div>
+    </footer>
+
+    <script src="brand.js"></script>
+    <script src="apps.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+# Maktab Suite — one `docker compose up -d` for the whole office suite.
+# Bundles are selected with COMPOSE_PROFILES in .env (see .env.example).
+name: maktab
+
+include:
+  - path: stacks/core.yaml
+    project_directory: .
+  - path: stacks/office.yaml
+    project_directory: .
+  - path: stacks/comms.yaml
+    project_directory: .
+  - path: stacks/productivity.yaml
+    project_directory: .
+  - path: stacks/business.yaml
+    project_directory: .
+  - path: stacks/creative.yaml
+    project_directory: .
+  - path: stacks/ai.yaml
+    project_directory: .

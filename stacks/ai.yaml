@@ -1,0 +1,54 @@
+# AI bundle: a private assistant that runs entirely on your own server.
+# Ollama serves the model; AnythingLLM is the chat + document Q&A interface.
+# No data leaves the server. A GPU is optional (CPU works for small models).
+
+services:
+  ollama:
+    image: ${OLLAMA_IMAGE}
+    restart: unless-stopped
+    profiles: [ai, all]
+    volumes:
+      - ollama:/root/.ollama
+    # Uncomment for an NVIDIA GPU (needs nvidia-container-toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  # One-shot: downloads AI_MODEL on first start (no-op once present).
+  ollama-pull:
+    image: ${OLLAMA_IMAGE}
+    restart: "no"
+    profiles: [ai, all]
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "sleep 5 && ollama pull ${AI_MODEL}"]
+
+  anythingllm:
+    image: ${ANYTHINGLLM_IMAGE}
+    restart: unless-stopped
+    profiles: [ai, all]
+    depends_on: [ollama]
+    environment:
+      STORAGE_DIR: /app/server/storage
+      JWT_SECRET: ${ANYTHINGLLM_JWT_SECRET}
+      LLM_PROVIDER: ollama
+      OLLAMA_BASE_PATH: http://ollama:11434
+      OLLAMA_MODEL_PREF: ${AI_MODEL}
+      OLLAMA_MODEL_TOKEN_LIMIT: "8192"
+      EMBEDDING_ENGINE: native
+      VECTOR_DB: lancedb
+      DISABLE_TELEMETRY: "true"
+    volumes:
+      - anythingllm:/app/server/storage
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.ai.rule=Host(`ai.${DOMAIN}`)
+      - traefik.http.routers.ai.entrypoints=websecure
+      - traefik.http.routers.ai.middlewares=authentik@docker
+      - traefik.http.services.ai.loadbalancer.server.port=3001
+
+volumes:
+  ollama:
+  anythingllm:
