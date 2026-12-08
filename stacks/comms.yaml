@@ -18,16 +18,23 @@ x-jitsi-env: &jitsi-env
   ENABLE_HTTP_REDIRECT: "0"
   DEFAULT_LANGUAGE: ar
   ENABLE_PREJOIN_PAGE: "1"
+  # listen on IPv4 only: the default [::] fails on hosts with IPv6 disabled
+  ENABLE_IPV6: "0"
 
 services:
   # ---- Mail --------------------------------------------------------------
   # SMTP/IMAP are published directly (not via Traefik). Admin UI: mailadmin.DOMAIN.
-  # First login: `docker compose logs stalwart` prints the generated admin password.
+  # First start is "bootstrap mode": sign in at mailadmin.DOMAIN as admin /
+  # STALWART_ADMIN_PASSWORD and finish the setup wizard (domain, TLS, listeners);
+  # IMAP/SMTP open once setup is done.
   stalwart:
     image: ${STALWART_IMAGE}
     restart: unless-stopped
     profiles: [comms, all]
     hostname: mail.${DOMAIN}
+    environment:
+      # Pins the admin login (user "admin") instead of a one-time password in the logs.
+      STALWART_RECOVERY_ADMIN: admin:${STALWART_ADMIN_PASSWORD}
     ports:
       - "25:25"
       - "465:465"
@@ -131,6 +138,7 @@ services:
       MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE: ar
       MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE: ar
       MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
+      # No SSO: Mattermost 11 Team Edition dropped GitLab/OpenID sign-in (paid editions only).
     volumes:
       - mattermost-config:/mattermost/config
       - mattermost-data:/mattermost/data

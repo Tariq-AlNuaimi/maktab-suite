@@ -38,6 +38,12 @@ ensure odoo       "${DB_PASS_ODOO:-}" CREATEDB
 ensure chatwoot   "${DB_PASS_CHATWOOT:-}"
 ensure penpot     "${DB_PASS_PENPOT:-}"
 
-# Chatwoot needs pgvector (extension creation requires superuser)
-psql -v ON_ERROR_STOP=1 -q -d chatwoot -c "CREATE EXTENSION IF NOT EXISTS vector" 2>/dev/null || true
+# Chatwoot's schema enables these extensions; creating them needs a superuser,
+# so do it here (its own role cannot).
+if [ -n "${DB_PASS_CHATWOOT:-}" ]; then
+  for ext in pg_stat_statements pg_trgm pgcrypto vector; do
+    psql -v ON_ERROR_STOP=1 -q -d chatwoot -c "CREATE EXTENSION IF NOT EXISTS $ext"
+  done
+  echo "ok   chatwoot extensions"
+fi
 echo "db-init done"
