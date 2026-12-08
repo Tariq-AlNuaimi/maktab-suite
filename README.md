@@ -89,9 +89,30 @@ everything behind the gateway, and Drive via SSO.
 
 ### Try it on a laptop
 
-Set `DOMAIN=maktab.localhost` and `COMPOSE_PROFILES=office`, then
-`docker compose up -d` and open `https://maktab.localhost`. Browsers resolve
-`*.localhost` to your machine. Certificates are self-signed, so accept the warning.
+You need Docker Desktop (Mac or Windows) or Docker Engine (Linux), about 8 GB of
+free memory for one or two bundles, and Chrome or Firefox, which send every
+`*.localhost` address to your own machine. On Windows, run the commands in WSL
+or Git Bash.
+
+```sh
+git clone https://github.com/Tariq-AlNuaimi/maktab-suite.git && cd maktab-suite
+./scripts/init-env.sh
+# in .env: DOMAIN=maktab.localhost and COMPOSE_PROFILES=office,productivity
+docker compose up -d          # the first start downloads images: 10–20 minutes
+```
+
+Open `https://maktab.localhost` and accept the self-signed certificate warning
+(once for each app address). Sign in as `akadmin` with
+`AUTHENTIK_BOOTSTRAP_PASSWORD` from `.env`. `office`, `productivity`, `business`
+and `creative` work best locally; don't start `all` on a laptop.
+
+Some sign-ins need a real domain, because the apps cannot reach the login server
+from inside Docker under `*.localhost`:
+
+- **Chat** signs in only through the suite login, so it cannot be used locally.
+- The suite sign-in buttons in Drive, Tasks, Design and Code don't work; use
+  their own logins (Drive `admin`, Design's password login, Code `forgejo-admin`).
+- Mail cannot reach the internet.
 
 ---
 
