@@ -1,2 +1,5 @@
 .env
 *.log
+# fetched by scripts/odoo-addons.sh
+config/odoo/addons/*
+!config/odoo/addons/.gitkeep

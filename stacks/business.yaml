@@ -37,6 +37,8 @@ services:
     command: ["--", "--proxy-mode"]
     volumes:
       - odoo-data:/var/lib/odoo
+      # optional OCA add-ons (contracts, field service): ./scripts/odoo-addons.sh
+      - ./config/odoo/addons:/mnt/extra-addons:ro
     labels:
       - traefik.enable=true
       - traefik.http.routers.erp.rule=Host(`erp.${DOMAIN}`)
