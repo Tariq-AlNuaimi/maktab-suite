@@ -7,6 +7,12 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
+### Changed
+
+- Chat (Matrix) no longer federates with other Matrix servers by default. To keep
+  talking to them, set `MATRIX_FEDERATION=*` (or a list of servers) in `.env` and run
+  `docker compose up -d`.
+
 ### Added
 
 - Monitoring: `scripts/check.sh` runs every 5 minutes (apps running and healthy, free
@@ -29,6 +35,12 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Security
 
+- Odoo accepts only sign-in tokens issued to Odoo: a token another suite app received
+  no longer signs its holder in to Odoo.
+- Traefik reads containers through a read-only Docker socket proxy instead of the
+  socket itself.
+- Every long-running container has a memory limit.
+- `MAKTAB_APP_ACCESS=groups` limits each app to the members of its Authentik group.
 - Suite accounts can no longer take over an app's own local account: Drive does
   not adopt existing users, Code links an existing account only with its own
   password (and its admin has an address of its own), Chat no longer attaches to

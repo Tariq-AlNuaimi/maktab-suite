@@ -1,3 +1,5 @@
+import base64
+import json
 import logging
 import os
 
@@ -9,8 +11,43 @@ _logger = logging.getLogger(__name__)
 PROVIDER_XMLID = "maktab_suite.provider_maktab"
 
 
+def _issued_to(access_token, client_id):
+    """True if the (JWT) access token was issued to client_id ("aud" claim).
+
+    The signature is not checked here: the token has just been accepted by the
+    sign-in server's userinfo endpoint, which looks it up as issued, so its
+    claims are the ones the server wrote.
+    """
+    parts = (access_token or "").split(".")
+    if len(parts) != 3:
+        return False
+    try:
+        payload = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload))
+    except (ValueError, TypeError):
+        return False
+    aud = claims.get("aud") if isinstance(claims, dict) else None
+    audiences = aud if isinstance(aud, list) else [aud]
+    return bool(client_id) and client_id in audiences
+
+
 class ResUsers(models.Model):
     _inherit = "res.users"
+
+    @api.model
+    def _auth_oauth_validate(self, provider, access_token):
+        """Suite sign-in: accept only tokens issued to Odoo.
+
+        Odoo's OAuth module checks a token by asking the userinfo endpoint, which
+        accepts a token issued to any suite app; without this check a token from
+        another app would sign its holder in to Odoo.
+        """
+        validation = super()._auth_oauth_validate(provider, access_token)
+        maktab = self.env.ref(PROVIDER_XMLID, raise_if_not_found=False)
+        if maktab and provider == maktab.id and not _issued_to(access_token, maktab.client_id):
+            _logger.warning("Maktab: refused a sign-in token issued to another app")
+            raise AccessDenied()
+        return validation
 
     @api.model
     def _auth_oauth_signin(self, provider, validation, params):

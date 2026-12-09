@@ -30,6 +30,7 @@ services:
   stalwart:
     image: ${STALWART_IMAGE}
     restart: unless-stopped
+    mem_limit: 1g
     profiles: [comms, all]
     hostname: mail.${DOMAIN}
     environment:
@@ -56,6 +57,7 @@ services:
   roundcube:
     image: ${ROUNDCUBE_IMAGE}
     restart: unless-stopped
+    mem_limit: 256m
     profiles: [comms, all]
     depends_on:
       db-init:
@@ -90,6 +92,7 @@ services:
   jitsi-web:
     image: jitsi/web:${JITSI_TAG}
     restart: unless-stopped
+    mem_limit: 256m
     profiles: [comms, all]
     environment: *jitsi-env
     volumes:
@@ -112,6 +115,7 @@ services:
   jitsi-prosody:
     image: jitsi/prosody:${JITSI_TAG}
     restart: unless-stopped
+    mem_limit: 512m
     profiles: [comms, all]
     environment: *jitsi-env
     volumes:
@@ -123,6 +127,7 @@ services:
   jitsi-jicofo:
     image: jitsi/jicofo:${JITSI_TAG}
     restart: unless-stopped
+    mem_limit: 1g
     profiles: [comms, all]
     environment: *jitsi-env
     depends_on: [jitsi-prosody]
@@ -130,6 +135,7 @@ services:
   jitsi-jvb:
     image: jitsi/jvb:${JITSI_TAG}
     restart: unless-stopped
+    mem_limit: 2g
     profiles: [comms, all]
     environment:
       <<: *jitsi-env
@@ -145,6 +151,7 @@ services:
   synapse:
     image: ${SYNAPSE_IMAGE}
     restart: unless-stopped
+    mem_limit: 2g
     profiles: [comms, all]
     depends_on:
       db-init:
@@ -158,6 +165,7 @@ services:
       SYNAPSE_FORM_SECRET: ${SYNAPSE_FORM_SECRET}
       MATRIX_OIDC_CLIENT_SECRET: ${MATRIX_OIDC_CLIENT_SECRET}
       MATRIX_OIDC_ISSUER: https://auth.${DOMAIN}/application/o/chat/
+      MATRIX_FEDERATION: ${MATRIX_FEDERATION:-}
       TZ: ${TZ}
     volumes:
       - synapse:/data
@@ -174,6 +182,7 @@ services:
   element:
     image: ${ELEMENT_IMAGE}
     restart: unless-stopped
+    mem_limit: 128m
     profiles: [comms, all]
     # The image's own check calls "localhost", which is ::1 on IPv6 hosts, while
     # this nginx listens on IPv4 only (see default.conf.template).
@@ -206,6 +215,7 @@ services:
   docuseal:
     image: ${DOCUSEAL_IMAGE}
     restart: unless-stopped
+    mem_limit: 1g
     profiles: [comms, all]
     depends_on:
       db-init:

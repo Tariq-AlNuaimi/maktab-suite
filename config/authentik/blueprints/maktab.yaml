@@ -481,6 +481,122 @@ entries:
       order: 0
     attrs:
       policy: !KeyOf maktab-reserved-username
+  # App access. MAKTAB_APP_ACCESS=all (default): every suite user may open every app.
+  # MAKTAB_APP_ACCESS=groups: only members of an app's group (app-drive, app-erp, ...;
+  # app-web for the apps behind the shared gateway: Docs, PDF, Records, Mail, Meet,
+  # Sign, Survey, Help Desk, AI, ...) may open it; administrators always may.
+  - model: authentik_policies_expression.expressionpolicy
+    id: maktab-app-access
+    identifiers:
+      name: maktab-app-access
+    attrs:
+      expression: !Format
+        - |
+          if "%s" != "groups" or request.user.is_superuser:
+              return True
+          slug = getattr(request.obj, "slug", "")
+          group = "app-web" if slug == "maktab-gateway" else "app-" + slug
+          if ak_is_group_member(request.user, name=group):
+              return True
+          ak_message("Ask your administrator for access to this app (group " + group + ").")
+          return False
+        - !Env [MAKTAB_APP_ACCESS, all]
+  - model: authentik_core.group
+    identifiers:
+      name: app-drive
+    attrs:
+      attributes:
+        maktab_description: "May open Drive (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, drive]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
+  - model: authentik_core.group
+    identifiers:
+      name: app-chat
+    attrs:
+      attributes:
+        maktab_description: "May open Chat (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, chat]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
+  - model: authentik_core.group
+    identifiers:
+      name: app-tasks
+    attrs:
+      attributes:
+        maktab_description: "May open Tasks (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, tasks]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
+  - model: authentik_core.group
+    identifiers:
+      name: app-wiki
+    attrs:
+      attributes:
+        maktab_description: "May open Wiki (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, wiki]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
+  - model: authentik_core.group
+    identifiers:
+      name: app-erp
+    attrs:
+      attributes:
+        maktab_description: "May open Business (Odoo) (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, erp]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
+  - model: authentik_core.group
+    identifiers:
+      name: app-design
+    attrs:
+      attributes:
+        maktab_description: "May open Design (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, design]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
+  - model: authentik_core.group
+    identifiers:
+      name: app-git
+    attrs:
+      attributes:
+        maktab_description: "May open Code (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, git]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
+  - model: authentik_core.group
+    identifiers:
+      name: app-web
+    attrs:
+      attributes:
+        maktab_description: "May open the other web apps (when MAKTAB_APP_ACCESS=groups)"
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, maktab-gateway]]
+      policy: !KeyOf maktab-app-access
+    attrs:
+      order: 0
   # Two-factor sign-in. By default every user must use an authenticator app or a
   # security key / passkey, and sets one up at their first sign-in.
   # MAKTAB_MFA=skip in .env makes it optional (not recommended).

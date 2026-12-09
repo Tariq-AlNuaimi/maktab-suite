@@ -57,6 +57,7 @@ services:
   odoo:
     image: ${ODOO_IMAGE}
     restart: unless-stopped
+    mem_limit: 3g
     profiles: [business, all]
     depends_on:
       odoo-init:
@@ -103,6 +104,7 @@ services:
   chatwoot:
     image: ${CHATWOOT_IMAGE}
     restart: unless-stopped
+    mem_limit: 1536m
     profiles: [business, all]
     depends_on:
       db-init:
@@ -137,6 +139,7 @@ services:
   chatwoot-sidekiq:
     image: ${CHATWOOT_IMAGE}
     restart: unless-stopped
+    mem_limit: 1536m
     profiles: [business, all]
     depends_on: [chatwoot]
     environment: *chatwoot-env

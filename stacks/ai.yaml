@@ -6,6 +6,7 @@ services:
   ollama:
     image: ${OLLAMA_IMAGE}
     restart: unless-stopped
+    mem_limit: 8g
     profiles: [ai, all]
     volumes:
       - ollama:/root/.ollama
@@ -28,6 +29,7 @@ services:
   anythingllm:
     image: ${ANYTHINGLLM_IMAGE}
     restart: unless-stopped
+    mem_limit: 2g
     profiles: [ai, all]
     depends_on: [ollama]
     environment:

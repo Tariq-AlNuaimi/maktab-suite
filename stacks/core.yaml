@@ -21,6 +21,8 @@ x-authentik-env: &authentik-env
   SUITE_NAME: ${SUITE_NAME}
   # two-factor sign-in: configure (required, default) or skip (optional)
   MAKTAB_MFA: ${MAKTAB_MFA:-configure}
+  # app access: all (default) or groups (see config/authentik/blueprints/maktab.yaml)
+  MAKTAB_APP_ACCESS: ${MAKTAB_APP_ACCESS:-all}
   NEXTCLOUD_OIDC_CLIENT_SECRET: ${NEXTCLOUD_OIDC_CLIENT_SECRET}
   PENPOT_OIDC_CLIENT_SECRET: ${PENPOT_OIDC_CLIENT_SECRET}
   VIKUNJA_OIDC_CLIENT_SECRET: ${VIKUNJA_OIDC_CLIENT_SECRET}
@@ -29,11 +31,34 @@ x-authentik-env: &authentik-env
   FORGEJO_OIDC_CLIENT_SECRET: ${FORGEJO_OIDC_CLIENT_SECRET}
 
 services:
+  # Traefik reads the running containers (to route to them) through this proxy,
+  # which answers only read-only container queries: no exec, no starting or
+  # creating containers. The Docker socket itself is mounted only here.
+  socket-proxy:
+    image: ${SOCKET_PROXY_IMAGE}
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: 1
+      EVENTS: 1
+      PING: 1
+      VERSION: 1
+      POST: 0
+      # listen on IPv4 only: works on hosts with IPv6 disabled
+      DISABLE_IPV6: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker-api]
+
   traefik:
     image: ${TRAEFIK_IMAGE}
     restart: unless-stopped
+    mem_limit: 256m
+    depends_on: [socket-proxy]
+    networks: [default, docker-api]
     command:
       - --providers.docker=true
+      - --providers.docker.endpoint=tcp://socket-proxy:2375
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=maktab_default
       - --entrypoints.web.address=:80
@@ -54,7 +79,6 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - letsencrypt:/letsencrypt
       - ./config/traefik/plugins-local:/plugins-local:ro
       - ./config/traefik/bar.html:/etc/maktab/bar.html:ro
@@ -62,6 +86,7 @@ services:
   postgres:
     image: ${POSTGRES_IMAGE}
     restart: unless-stopped
+    mem_limit: 4g
     # One database server for every app. The default limit (100 connections) runs
     # out with all bundles on: apps that connect per request (Authentik, Nextcloud)
     # then fail with errors while apps holding a pool keep working.
@@ -108,6 +133,7 @@ services:
   valkey:
     image: ${VALKEY_IMAGE}
     restart: unless-stopped
+    mem_limit: 512m
     command:
       [
         "valkey-server",
@@ -130,6 +156,7 @@ services:
   authentik-server:
     image: ${AUTHENTIK_IMAGE}
     restart: unless-stopped
+    mem_limit: 1g
     command: server
     shm_size: 512mb
     environment: *authentik-env
@@ -188,6 +215,7 @@ services:
   authentik-worker:
     image: ${AUTHENTIK_IMAGE}
     restart: unless-stopped
+    mem_limit: 1g
     command: worker
     environment: *authentik-env
     depends_on:
@@ -200,6 +228,7 @@ services:
   portal:
     image: ${NGINX_IMAGE}
     restart: unless-stopped
+    mem_limit: 64m
     volumes:
       - ./portal:/usr/share/nginx/html:ro
       - ./config/portal/default.conf.template:/etc/nginx/templates/default.conf.template:ro
@@ -216,6 +245,11 @@ services:
       - traefik.http.routers.maktab-assets.entrypoints=websecure
       - traefik.http.routers.maktab-assets.priority=1000
       - traefik.http.routers.maktab-assets.service=portal
+
+networks:
+  # only Traefik and the socket proxy; no route out of this server
+  docker-api:
+    internal: true
 
 volumes:
   letsencrypt:

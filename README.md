@@ -288,9 +288,17 @@ The `db-init` service creates its database automatically.
 - The portal sends a strict Content-Security-Policy and makes no third-party requests.
 - Two-factor sign-in is required for every suite account (`MAKTAB_MFA=skip` in
   `.env` makes it optional; not recommended).
-- Every suite account can open every gateway app. Admin tools keep a second
-  lock: Mail admin needs the Stalwart admin password and the AI assistant has its
-  own admin account. Create accounts only for people you trust with the suite.
+- By default every suite account can open every app. `MAKTAB_APP_ACCESS=groups` in
+  `.env` limits each app to the members of its group in Authentik (`app-drive`,
+  `app-erp`, `app-chat`, `app-tasks`, `app-wiki`, `app-design`, `app-git`, and `app-web`
+  for the apps behind the shared gateway: Docs, PDF, Records, Mail, Meet, Sign,
+  Survey, Help Desk and AI, which are allowed or refused together). Administrators
+  can always open every app. Admin tools keep a second lock: Mail admin needs the
+  Stalwart admin password and the AI assistant has its own admin account.
+- Odoo accepts only sign-in tokens issued to Odoo, not a token another suite app
+  received (Odoo's own OAuth module does not check this).
+- Chat does not federate with other Matrix servers unless you allow them:
+  `MATRIX_FEDERATION=matrix.org,partner.om` for a list, or `*` for all.
 - The apps' own admin sign-in pages (Odoo, Drive, Code, Wiki, Surveys) and the Office
   admin console open only after the suite sign-in, so they are behind two-factor
   sign-in too. If single sign-on is broken, `MAKTAB_LOCAL_LOGIN=open` in `.env` (then
@@ -311,7 +319,12 @@ The `db-init` service creates its database automatically.
   `forgejo-admin` and others) cannot sign in to the suite. Users cannot change their
   own username or e-mail (Authentik's default; keep it). Still, do not reuse the
   username of a deleted person: deactivate people instead of deleting them.
-- Traefik reads the Docker socket (read-only). On hardened hosts, use a socket proxy.
+- Traefik never touches the Docker socket: it reads the list of containers through a
+  socket proxy that answers only read-only queries (no exec, no creating or starting
+  containers), on an internal network no app can reach.
+- Every long-running container has a memory limit, so one runaway app cannot take
+  the server down. To change one, add a `compose.override.yaml` with, for example,
+  `services: {odoo: {mem_limit: 6g}}`.
 - Every app container shares one internal Docker network. Grist trusts the e-mail
   header the gateway sets, so a compromised container on that network could act as
   any Grist user. Network segmentation is on the [roadmap](docs/APPS.md); until

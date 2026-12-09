@@ -33,6 +33,9 @@ signing_key_path: /data/signing.key
 registration_shared_secret: "${SYNAPSE_REGISTRATION_SECRET}"
 macaroon_secret_key: "${SYNAPSE_MACAROON_SECRET}"
 form_secret: "${SYNAPSE_FORM_SECRET}"
+# Which other Matrix servers may talk to this one (MATRIX_FEDERATION in .env):
+# by default none, so chats stay inside the suite.
+${MATRIX_FEDERATION_CONFIG}
 trusted_key_servers:
   - server_name: "matrix.org"
 suppress_key_server_warning: true
