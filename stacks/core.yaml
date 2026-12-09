@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
     mem_limit: 256m
     depends_on: [socket-proxy]
-    networks: [default, docker-api]
+    networks: [default, docker-api, records, pdf, diagrams, whiteboard]
     command:
       - --providers.docker=true
       - --providers.docker.endpoint=tcp://socket-proxy:2375
@@ -250,6 +250,13 @@ networks:
   # only Traefik and the socket proxy; no route out of this server
   docker-api:
     internal: true
+  # Apps that need nothing but their own data each get a network shared only with
+  # Traefik: no other container can reach them (Grist trusts the gateway's identity
+  # header), and they cannot reach the database, the cache or the sign-in server.
+  records:
+  pdf:
+  diagrams:
+  whiteboard:
 
 volumes:
   letsencrypt:

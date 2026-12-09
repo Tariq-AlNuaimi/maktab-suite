@@ -46,6 +46,9 @@ version adds apps or features, a **patch** version fixes things. Re-run
 - Traefik reads containers through a read-only Docker socket proxy instead of the
   socket itself.
 - Every long-running container has a memory limit.
+- Records (Grist), PDF, Diagrams and Whiteboard run on networks of their own, shared
+  only with Traefik, so no other container can reach them or forge Grist's identity
+  header.
 - `MAKTAB_APP_ACCESS=groups` limits each app to the members of its Authentik group.
 - Suite accounts can no longer take over an app's own local account: Drive does
   not adopt existing users, Code links an existing account only with its own

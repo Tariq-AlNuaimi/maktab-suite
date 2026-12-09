@@ -326,10 +326,12 @@ The `db-init` service creates its database automatically.
 - Every long-running container has a memory limit, so one runaway app cannot take
   the server down. To change one, add a `compose.override.yaml` with, for example,
   `services: {odoo: {mem_limit: 6g}}`.
-- Every app container shares one internal Docker network. Grist trusts the e-mail
-  header the gateway sets, so a compromised container on that network could act as
-  any Grist user. Network segmentation is on the [roadmap](docs/APPS.md); until
-  then, treat every app as part of one trust zone.
+- Records (Grist), PDF, Diagrams and Whiteboard each run on a network of their own,
+  shared only with Traefik: no other container can reach them (Grist trusts the
+  e-mail header the gateway sets), and they cannot reach the database, the cache or
+  the sign-in server. The other apps still share one internal network with the
+  database, so treat them as one trust zone: a compromised app could reach the
+  others' internal ports (each still needs its own password or token).
 - Each app's own admin account has its own random password (in `credentials.txt`);
   only the single sign-on admin uses the password you chose.
 - AI runs fully locally. No prompt or document leaves your server.

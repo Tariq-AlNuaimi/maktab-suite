@@ -94,6 +94,8 @@ services:
     image: ${STIRLING_IMAGE}
     restart: unless-stopped
     mem_limit: 2g
+    # its own network, shared only with Traefik (see stacks/core.yaml)
+    networks: [pdf]
     profiles: [office, all]
     environment:
       SECURITY_ENABLELOGIN: "false"
@@ -103,6 +105,7 @@ services:
       - stirling-config:/configs
     labels:
       - traefik.enable=true
+      - traefik.docker.network=maktab_pdf
       - traefik.http.routers.pdf.rule=Host(`pdf.${DOMAIN}`)
       - traefik.http.middlewares.bar-pdf.plugin.maktabbar.app=pdf
       - traefik.http.middlewares.bar-pdf.plugin.maktabbar.domain=${DOMAIN}
@@ -115,6 +118,8 @@ services:
     image: ${GRIST_IMAGE}
     restart: unless-stopped
     mem_limit: 1g
+    # its own network, shared only with Traefik (see stacks/core.yaml)
+    networks: [records]
     profiles: [office, all]
     environment:
       APP_HOME_URL: https://records.${DOMAIN}
@@ -132,6 +137,7 @@ services:
       - grist:/persist
     labels:
       - traefik.enable=true
+      - traefik.docker.network=maktab_records
       - traefik.http.routers.records.rule=Host(`records.${DOMAIN}`)
       - traefik.http.middlewares.bar-records.plugin.maktabbar.app=records
       - traefik.http.middlewares.bar-records.plugin.maktabbar.domain=${DOMAIN}
@@ -144,9 +150,12 @@ services:
     image: ${DRAWIO_IMAGE}
     restart: unless-stopped
     mem_limit: 512m
+    # its own network, shared only with Traefik (see stacks/core.yaml)
+    networks: [diagrams]
     profiles: [office, all]
     labels:
       - traefik.enable=true
+      - traefik.docker.network=maktab_diagrams
       - traefik.http.routers.diagrams.rule=Host(`diagrams.${DOMAIN}`)
       - traefik.http.middlewares.bar-diagrams.plugin.maktabbar.app=diagrams
       - traefik.http.middlewares.bar-diagrams.plugin.maktabbar.domain=${DOMAIN}
@@ -159,9 +168,12 @@ services:
     image: ${EXCALIDRAW_IMAGE}
     restart: unless-stopped
     mem_limit: 128m
+    # its own network, shared only with Traefik (see stacks/core.yaml)
+    networks: [whiteboard]
     profiles: [office, all]
     labels:
       - traefik.enable=true
+      - traefik.docker.network=maktab_whiteboard
       - traefik.http.routers.whiteboard.rule=Host(`whiteboard.${DOMAIN}`)
       - traefik.http.middlewares.bar-whiteboard.plugin.maktabbar.app=whiteboard
       - traefik.http.middlewares.bar-whiteboard.plugin.maktabbar.domain=${DOMAIN}
