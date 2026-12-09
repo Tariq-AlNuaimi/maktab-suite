@@ -98,11 +98,13 @@ if [ -z "$SELF_DIR" ] || [ ! -f "$SELF_DIR/compose.yaml" ]; then
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates >/dev/null
   fi
   if [ -d "$INSTALL_DIR/.git" ]; then
-    git -C "$INSTALL_DIR" pull -q --ff-only
+    # Already installed: hand over to the installed copy, which backs up first,
+    # then fetches the new version (so it knows which version to roll back to).
+    ok "Found the existing install"
   else
     git clone -q --depth 1 -b "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
+    ok "Code ready"
   fi
-  ok "Code ready"
   exec bash "$INSTALL_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
 fi
 cd "$SELF_DIR"
@@ -130,8 +132,10 @@ if [ "$UPDATE" = 1 ] && [ -d .git ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
     rm -f "$log"
   fi
   prev="$(git rev-parse HEAD)"
-  if git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"
-  else warn "Could not update the code automatically (local changes?); re-applying this version."; fi
+  if ! git symbolic-ref -q HEAD >/dev/null; then
+    warn "This folder is held at a fixed version ($(git describe --tags --always 2>/dev/null)), e.g. after a rollback; re-applying it. To take updates again: git checkout main, then run this again."
+  elif git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"
+  else warn "Could not update the code automatically (local changes? see: git status); re-applying this version."; fi
   MAKTAB_UPDATED=1 MAKTAB_PREV_REF="$prev" MAKTAB_PRE_BACKUP="$pre_backup" \
     exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
 fi

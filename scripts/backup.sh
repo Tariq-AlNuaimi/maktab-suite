@@ -35,11 +35,12 @@ DEST="$(cd "$DEST" && pwd)"
 paused=""
 # shellcheck disable=SC2086  # a list of container IDs
 resume() { if [ -n "$paused" ]; then docker unpause $paused >/dev/null 2>&1 || true; fi; paused=""; }
-nc_maint() { docker compose exec -T -u www-data nextcloud php occ maintenance:mode "--$1" >/dev/null 2>&1 || true; }
+nc_maint() { docker compose exec -T -u www-data nextcloud php occ maintenance:mode "--$1" >/dev/null 2>&1; }
+nc_running() { [ -n "$(docker compose ps -q nextcloud 2>/dev/null)" ]; }
 ping_alert() { if [ -n "$ALERT_URL" ]; then curl -fsS -m 10 --retry 3 -o /dev/null "$ALERT_URL$1" || true; fi; }
 finish() {
   local rc=$?
-  resume; nc_maint off
+  resume; nc_maint off || true
   if [ "$rc" -ne 0 ]; then
     echo "BACKUP FAILED (exit $rc). The folder $DEST is incomplete; do not rely on it." >&2
     ping_alert /fail
@@ -48,7 +49,8 @@ finish() {
 trap finish EXIT
 
 # Enough free space? A full disk stops every app, not just the backup.
-last="$(find ./backups -mindepth 1 -maxdepth 1 -type d -name '2*' ! -path "./backups/$(basename "$DEST")" 2>/dev/null | sort | tail -n 1 || true)"
+last="$(find ./backups -mindepth 2 -maxdepth 2 -name SHA256SUMS -path './backups/2*' 2>/dev/null | sort | tail -n 1 || true)"
+last="${last%/SHA256SUMS}"
 min_gb="$(setting BACKUP_MIN_FREE_GB)"
 case "$min_gb" in '' | *[!0-9]*) min_gb=5 ;; esac
 need_kb=$((min_gb * 1048576))
@@ -64,7 +66,9 @@ if [ "$free_kb" -lt "$need_kb" ]; then
 fi
 
 # Nextcloud keeps files and database rows in step: freeze it for the whole backup.
-nc_maint on
+if nc_running; then
+  nc_maint on || { echo "Could not put Drive (Nextcloud) into maintenance mode." >&2; exit 1; }
+fi
 
 echo "-> databases"
 docker compose exec -T postgres pg_dumpall -U postgres --clean --if-exists | gzip > "$DEST/postgres.sql.gz"
@@ -89,7 +93,7 @@ for vol in $(docker volume ls --format '{{.Name}}' | grep '^maktab_' | grep -v '
   gzip -t "$DEST/$vol.tar.gz"
   echo "   $vol"
 done
-nc_maint off
+nc_maint off || true
 
 echo "-> settings and secrets"
 files=("$SETTINGS")
@@ -116,14 +120,24 @@ else
   echo "Copy it off this server (or set BACKUP_COPY_CMD; see the top of this script)."
 fi
 
-# Keep the newest BACKUP_KEEP complete backups in ./backups (never other folders).
-keep="$(setting BACKUP_KEEP)"; keep="${keep:-14}"
-if [ "$keep" -gt 0 ] 2>/dev/null && [ -d ./backups ]; then
-  find ./backups -mindepth 1 -maxdepth 1 -type d -name '2*' | sort -r | tail -n +"$((keep + 1))" |
+# Clean up ./backups (never other folders): keep the newest BACKUP_KEEP nightly
+# backups and the newest 3 taken before updates; remove failed ones (no
+# SHA256SUMS) once a newer backup has succeeded.
+prune() { # <name pattern> <how many to keep>
+  find ./backups -mindepth 1 -maxdepth 1 -type d -name "$1" | sort -r | tail -n +"$(($2 + 1))" |
     while read -r old; do
-      if [ -f "$old/SHA256SUMS" ] && [ "$(cd "$old" && pwd)" != "$DEST" ]; then
-        rm -rf -- "$old" && echo "   removed old backup $old"
+      if [ "$(cd "$old" && pwd)" != "$DEST" ]; then rm -rf -- "$old" && echo "   removed old backup $old"; fi
+    done
+}
+keep="$(setting BACKUP_KEEP)"; keep="${keep:-14}"
+if [ -d ./backups ]; then
+  find ./backups -mindepth 1 -maxdepth 1 -type d \( -name '2*' -o -name 'before-update-*' \) |
+    while read -r dir; do
+      if [ ! -f "$dir/SHA256SUMS" ] && [ "$(cd "$dir" && pwd)" != "$DEST" ]; then
+        rm -rf -- "$dir" && echo "   removed failed backup $dir"
       fi
     done
+  if [ "$keep" -gt 0 ] 2>/dev/null; then prune '2*' "$keep"; fi
+  prune 'before-update-*' 3
 fi
 ping_alert ""

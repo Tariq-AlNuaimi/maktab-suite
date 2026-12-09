@@ -39,6 +39,34 @@ if [ -f "$SRC/MANIFEST" ]; then
   fi
 fi
 
+# The restored data only works with the secrets it was saved with (database
+# passwords inside app configs, encryption keys). Keeping this server's settings
+# is only safe when its secrets are the backup's.
+secret_lines() { grep -E '^[A-Z0-9_]*(PASSWORD|SECRET|KEY|TOKEN|SALT)[A-Z0-9_]*=' "$1" | sort || true; }
+if [ -f "$SETTINGS" ] && [ "$WITH_SETTINGS" != 1 ]; then
+  tmp="$(mktemp -d)"
+  tar xzf "$SRC/secrets.tar.gz" -C "$tmp"
+  theirs="$(find "$tmp" -type f ! -name credentials.txt | head -n 1)"
+  # a secret set on both sides with different values (names only are printed)
+  differ="$(awk -F= 'NR == FNR { a[$1] = substr($0, index($0, "=") + 1); next }
+    ($1 in a) && a[$1] != substr($0, index($0, "=") + 1) { print $1 }' \
+    <(secret_lines "$theirs") <(secret_lines "$SETTINGS") | paste -sd ' ' -)"
+  if [ -n "$differ" ]; then
+    rm -rf -- "$tmp"
+    echo "This server's secrets differ from the backup's ($differ), e.g. after a fresh" >&2
+    echo "install, so the restored apps could not open their data. Run it again with --with-settings." >&2
+    exit 1
+  fi
+  rm -rf -- "$tmp"
+fi
+
+# Ask before changing anything, settings included.
+if [ "${MAKTAB_RESTORE_YES:-}" != 1 ]; then
+  printf 'This REPLACES all data on this server with the backup. Type RESTORE to go on: '
+  read -r answer
+  [ "$answer" = RESTORE ] || { echo "Cancelled. Nothing was changed."; exit 1; }
+fi
+
 if [ ! -f "$SETTINGS" ]; then
   echo "-> restoring settings and credentials"
   tar xzf "$SRC/secrets.tar.gz"
@@ -48,16 +76,10 @@ elif [ "$WITH_SETTINGS" = 1 ]; then
   echo "-> using the backup's settings and credentials (this server's were saved as $keep)"
   tar xzf "$SRC/secrets.tar.gz"
 else
-  echo "-> keeping this server's settings file (--with-settings uses the backup's)"
+  echo "-> keeping this server's settings file (its secrets match the backup's)"
 fi
 setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
 ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"
-
-if [ "${MAKTAB_RESTORE_YES:-}" != 1 ]; then
-  printf 'This REPLACES all data on this server with the backup. Type RESTORE to go on: '
-  read -r answer
-  [ "$answer" = RESTORE ] || { echo "Cancelled."; exit 1; }
-fi
 
 echo "-> stopping the suite"
 docker compose down --remove-orphans

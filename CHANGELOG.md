@@ -27,6 +27,20 @@ version adds apps or features, a **patch** version fixes things. Re-run
   database and files are saved at the same moment.
 - An update refuses to start when the suite is not running (no backup could be
   taken); `MAKTAB_SKIP_BACKUP=1` overrides.
+- Re-running the downloaded `install.sh` (outside the install folder) no longer
+  fetches the new version before the pre-update backup. It used to record the
+  new version as the previous one, so image versions stopped moving and the
+  rollback command pointed at the wrong commit.
+- After a rollback (a fixed version checked out), the update says so instead of
+  blaming local changes.
+- `restore.sh` asks before it changes anything, the settings file included, and
+  refuses to keep this server's settings when their secrets differ from the
+  backup's (use `--with-settings`).
+- A backup stops if Drive cannot be put into maintenance mode.
+- Odoo and LimeSurvey get same-version rebuilds (security fixes) from Renovate;
+  their dated tags were treated as fixed before.
+- Backups taken before updates (the newest 3 are kept) and failed backups are
+  cleaned up; failed ones no longer count in the free-space estimate.
 - "Automatic security updates are on" is now true: the installer switches
   `unattended-upgrades` on instead of only installing it.
 - Every image, including Nextcloud, Odoo, Wiki.js, LimeSurvey, Forgejo, Penpot
@@ -49,7 +63,7 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [0.1.0] - 2026-12-09
 
-First public release.
+First public version (not tagged on GitHub; `main` at that date).
 
 ### Added
 

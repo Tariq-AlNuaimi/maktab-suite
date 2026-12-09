@@ -105,6 +105,11 @@ jobs:
           grep -qx "suite_commit=$(git rev-parse HEAD)" backups/ci/MANIFEST
           # change both, then restore: the backup's values must come back
           sql ci_check "UPDATE t SET v = 'after'"
+          # settings whose secrets differ from the backup's are refused, changing nothing
+          sed 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=different/' .env > /tmp/other-settings
+          out="$(MAKTAB_SETTINGS_FILE=/tmp/other-settings MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/ci 2>&1 || true)"
+          echo "$out" | grep -q "secrets differ"
+          grep -q '^POSTGRES_PASSWORD=different' /tmp/other-settings
           docker run --rm -v maktab_vikunja-files:/v alpine:3.24.4 sh -c 'echo after > /v/ci-check.txt'
           MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/ci
           [ "$(sql ci_check 'SELECT v FROM t')" = before ]

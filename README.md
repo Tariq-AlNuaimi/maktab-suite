@@ -205,7 +205,9 @@ for most, minutes for a large Drive, so it runs at night; Drive is in maintenanc
 for the whole backup), your `.env` and `credentials.txt`, a `MANIFEST` with the suite
 version and app versions it was taken with, and checksums.
 `./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
-with the backup; it also works on a fresh server after cloning this repository. The
+with the backup; it also works on a fresh server after cloning this repository (if
+the installer already ran there, add `--with-settings`: the restored apps need the
+backup's secrets, and restore refuses to mix them). The
 backup/restore cycle is tested end to end before each release.
 
 A backup on the same disk does not survive losing the server. Set `BACKUP_COPY_CMD`
