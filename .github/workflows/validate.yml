@@ -169,6 +169,11 @@ jobs:
           ak_ready() {
             docker compose up -d authentik-server authentik-worker
             for _ in $(seq 1 60); do docker compose exec -T authentik-server ak healthcheck >/dev/null 2>&1 && break; sleep 5; done
+            # the worker applies blueprints when it starts; a parallel apply can deadlock, so retry
+            for i in 1 2 3 4 5; do
+              docker compose exec -T authentik-server ak apply_blueprint custom/maktab.yaml >/dev/null 2>&1 && return 0
+              sleep 10
+            done
             docker compose exec -T authentik-server ak apply_blueprint custom/maktab.yaml >/dev/null
           }
           # the API sign-in below has no authenticator app
