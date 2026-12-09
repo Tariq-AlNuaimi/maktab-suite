@@ -5,6 +5,7 @@
 #    box called "Cloud config", "User data" or "Initialization script" and paste
 #    this whole file into it.
 # 2. Change the four values on the last line: domain, email, apps and password.
+#    The installer refuses to run with the example password.
 #    Apps: office | office,comms | office,comms,productivity,business | all
 # 3. Create the server, copy its IP address, and at your domain provider add:
 #       A   example.om     -> server IP

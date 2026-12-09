@@ -11,6 +11,23 @@
         "(^|\\n)[A-Z_]+_IMAGE=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(@(?<currentDigest>sha256:[a-f0-9]+))?"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Jitsi release (one tag for all Jitsi images)",
+      "managerFilePatterns": ["/(^|/)\\.env\\.example$/"],
+      "matchStrings": ["(^|\\n)JITSI_TAG=(?<currentValue>\\S+)"],
+      "depNameTemplate": "jitsi/web",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^stable-(?<major>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Penpot release (one tag for all Penpot images)",
+      "managerFilePatterns": ["/(^|/)\\.env\\.example$/"],
+      "matchStrings": ["(^|\\n)PENPOT_TAG=(?<currentValue>\\S+)"],
+      "depNameTemplate": "penpotapp/frontend",
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [

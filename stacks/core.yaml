@@ -19,6 +19,8 @@ x-authentik-env: &authentik-env
   # read by the blueprint in config/authentik/blueprints
   DOMAIN: ${DOMAIN}
   SUITE_NAME: ${SUITE_NAME}
+  # two-factor sign-in: configure (required, default) or skip (optional)
+  MAKTAB_MFA: ${MAKTAB_MFA:-configure}
   NEXTCLOUD_OIDC_CLIENT_SECRET: ${NEXTCLOUD_OIDC_CLIENT_SECRET}
   PENPOT_OIDC_CLIENT_SECRET: ${PENPOT_OIDC_CLIENT_SECRET}
   VIKUNJA_OIDC_CLIENT_SECRET: ${VIKUNJA_OIDC_CLIENT_SECRET}

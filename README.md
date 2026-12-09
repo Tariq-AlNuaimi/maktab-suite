@@ -104,8 +104,11 @@ The step-by-step manual route is in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 **First sign-in**
 
-If you used the installer, every password in this table is the admin password
-you chose. It is also saved in `credentials.txt` in the install folder.
+If you used the installer, the `akadmin` password is the one you chose (or the
+one it generated). Every other account below has its own random password. All of
+them are listed in `credentials.txt` in the install folder (readable only by root).
+At the first sign-in you set up two-factor sign-in (an authenticator app, or a
+security key / passkey); it is required for everyone by default.
 
 | Where                                                                 | User                                                                                                    | Password                                                                          |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -149,9 +152,10 @@ password the installer shows. Pick `office` or `productivity` on a laptop; leave
 Some sign-ins need a real domain, because the apps cannot reach the login server
 from inside Docker under `*.localhost`:
 
-- **Chat** signs in only through the suite login, so it cannot be used locally.
-- The suite sign-in buttons in Drive, Tasks, Design and Code don't work; use
-  their own logins (Drive `admin`, Design's password login, Code `forgejo-admin`).
+- **Chat** and **Design** sign in only through the suite login, so they cannot
+  be used locally.
+- The suite sign-in buttons in Drive, Tasks and Code don't work; use their own
+  logins (Drive `admin`, Code `forgejo-admin`).
 - Mail cannot reach the internet.
 
 ---
@@ -187,15 +191,15 @@ sudo bash install.sh                    # update: backup, new version, restart
 **Updates.** Re-run `sudo bash install.sh` in the install folder. It takes a backup
 first (and stops if the backup fails), fetches the new version, then runs **that
 version's** installer, so new settings and secrets are added before anything starts.
-Every app is pinned to an exact release (or a major line for the core services) in
-`.env` (`*_IMAGE`). An update moves only the versions you left at the default; a
+Every image is pinned to an exact release tag in `.env` (`*_IMAGE`, `*_TAG`;
+Excalidraw, which publishes no releases, is pinned by digest). An update moves only the versions you left at the default; a
 version you changed yourself is kept and reported. Nextcloud and Odoo must move one
 major version at a time. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 **Backups.** The installer schedules `scripts/backup.sh` every night at 02:30 and keeps
 14 days in `backups/` (readable only by root). Each backup holds every database, every
-data volume (each app is paused for the seconds its volume takes to copy, and Drive is
-put in maintenance mode), your `.env` and `credentials.txt`, and checksums.
+data volume (each app is paused while its own volume is copied: seconds for most,
+minutes for a large Drive, so it runs at night; Drive is put in maintenance mode), your `.env` and `credentials.txt`, and checksums.
 `./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
 with the backup; it also works on a fresh server after cloning this repository. The
 backup/restore cycle is tested end to end before each release.
@@ -217,6 +221,11 @@ The `db-init` service creates its database automatically.
 - Only Traefik (80/443), mail (25/465/587/993/4190), Jitsi media (UDP 10000) and Git
   over SSH (2222) are published. Databases and caches are reachable only on the internal Docker network.
 - The portal sends a strict Content-Security-Policy and makes no third-party requests.
+- Two-factor sign-in is required for every suite account (`MAKTAB_MFA=skip` in
+  `.env` makes it optional; not recommended).
+- Every suite account can open every gateway app. Admin tools keep a second
+  lock: Mail admin needs the Stalwart admin password and the AI assistant has its
+  own admin account. Create accounts only for people you trust with the suite.
 - Jitsi rooms are open to anyone with the link. For authenticated meetings, enable
   Jitsi's JWT or internal auth (`ENABLE_AUTH`).
 - Traefik reads the Docker socket (read-only). On hardened hosts, use a socket proxy.
@@ -256,9 +265,12 @@ docs/ARCHITECTURE.md      how the pieces fit together
 
 Maktab Suite is young (first release December 2026) and maintained by one
 person, [Tariq Al-Naaimi](https://github.com/Tariq-AlNuaimi), on a best-effort
-basis. It was written with substantial help from an AI coding assistant; every
-change is reviewed, and the installer, single sign-on, backup and restore are
-tested on real servers and in CI (see `.github/workflows/validate.yml`).
+basis. It was written with substantial help from an AI coding assistant. On
+every push, CI (`.github/workflows/validate.yml`) installs the `productivity`
+bundle with the real installer on a fresh machine, checks the apps answer,
+writes a test record, backs up, restores and checks the record came back; it
+also runs the Odoo module tests. Single sign-on needs a real domain, so it is
+checked by hand on a test server before releases, not in CI.
 
 What that means for you:
 

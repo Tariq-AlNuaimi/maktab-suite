@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Restore a backup made by scripts/backup.sh onto this server.
 #
 # Usage:  ./scripts/restore.sh <backup-dir>
@@ -8,15 +8,18 @@
 #   1. checks the backup's checksums,
 #   2. restores the settings file and credentials.txt (if this folder has none),
 #   3. stops the suite, replaces every data volume and the databases,
-#   4. starts the suite again.
+#   4. checks that every database came back, then starts the suite again.
 # Everything currently on this server's volumes is REPLACED by the backup.
-set -eu
+# Any error stops the restore with a message and a non-zero exit code.
+set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 SETTINGS="${MAKTAB_SETTINGS_FILE:-.env}"
 SRC="${1:-}"
 [ -n "$SRC" ] && [ -d "$SRC" ] || { echo "Usage: $0 <backup-dir>" >&2; exit 1; }
 SRC="$(cd "$SRC" && pwd)"
+on_exit() { local rc=$?; [ "$rc" -eq 0 ] || echo "RESTORE FAILED (exit $rc). Fix the error above and run it again." >&2; }
+trap on_exit EXIT
 
 echo "-> checking the backup"
 (cd "$SRC" && sha256sum -c --quiet SHA256SUMS)
@@ -27,6 +30,8 @@ if [ ! -f "$SETTINGS" ]; then
 else
   echo "-> keeping this server's settings file (delete it first to use the backup's)"
 fi
+setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
+ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"
 
 if [ "${MAKTAB_RESTORE_YES:-}" != 1 ]; then
   printf 'This REPLACES all data on this server with the backup. Type RESTORE to go on: '
@@ -35,14 +40,18 @@ if [ "${MAKTAB_RESTORE_YES:-}" != 1 ]; then
 fi
 
 echo "-> stopping the suite"
-docker compose down
+docker compose down --remove-orphans
+# also apps of bundles that are switched off now but still running
+leftover="$(docker ps -q --filter label=com.docker.compose.project=maktab)"
+# shellcheck disable=SC2086
+if [ -n "$leftover" ]; then docker stop $leftover >/dev/null; fi
 docker compose up --no-start >/dev/null   # (re)creates every volume, empty if new
 
 echo "-> volumes"
 for f in "$SRC"/maktab_*.tar.gz; do
   [ -e "$f" ] || continue
   vol="$(basename "$f" .tar.gz)"
-  docker run --rm -i -v "$vol":/v alpine \
+  docker run --rm -i -v "$vol":/v "$ALPINE" \
     sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v' < "$f"
   echo "   $vol"
 done
@@ -55,9 +64,26 @@ until docker compose exec -T postgres pg_isready -U postgres >/dev/null 2>&1; do
   sleep 2
 done
 sleep 5   # let first-start role setup finish
-# The dump drops and recreates every database. "role postgres already exists"
-# style notices are expected and harmless.
-gunzip -c "$SRC/postgres.sql.gz" | docker compose exec -T postgres psql -q -U postgres -d postgres >/dev/null 2>&1
+# nothing else may hold a database open while it is replaced
+docker compose exec -T postgres psql -q -U postgres -d postgres -c \
+  "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname IS NOT NULL" >/dev/null
+# The dump drops and recreates every database. Two errors are expected and
+# harmless: the connected admin role cannot drop or re-create itself.
+log="$(mktemp)"
+gunzip -c "$SRC/postgres.sql.gz" | docker compose exec -T postgres psql -q -U postgres -d postgres >/dev/null 2>"$log"
+unexpected="$(grep -E '^(psql:.*)?ERROR' "$log" \
+  | grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true)"
+if [ -n "$unexpected" ]; then
+  echo "The database restore reported errors:" >&2
+  printf '%s\n' "$unexpected" | head -n 20 >&2
+  rm -f "$log"; exit 1
+fi
+rm -f "$log"
+# every database in the backup must exist again
+expected="$(gunzip -c "$SRC/postgres.sql.gz" | sed -n 's/^CREATE DATABASE \([^ ]*\) .*/\1/p' | tr -d '"' | sort)"
+present="$(docker compose exec -T postgres psql -tA -U postgres -d postgres -c 'SELECT datname FROM pg_database' | sort)"
+missing="$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$present") | grep . || true)"
+[ -z "$missing" ] || { echo "These databases did not come back: $missing" >&2; exit 1; }
 
 echo "-> starting the suite"
 docker compose up -d

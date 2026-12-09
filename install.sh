@@ -57,6 +57,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Refuse the example password from deploy/cloud-init.yaml before touching anything.
+case "$PASSWORD" in
+  Change-This-Password-1|change-this-password*|Change-This-Password*)
+    die "The password is still the example from the instructions. Choose your own (or leave it out to generate one)." ;;
+esac
+
 # Questions are read from the terminal even when the script itself is piped in.
 TTY=""
 if [ "$YES" = 0 ] && (: </dev/tty) 2>/dev/null; then exec 3</dev/tty; TTY=1; fi
@@ -359,7 +365,8 @@ ok "Settings saved in $INSTALL_DIR/.env (keep a private copy of this file)"
 # ---------- 5. add-ons ----------
 case ",$BUNDLES," in *,business,*|*,all,*)
   step "Fetching Odoo add-ons (payroll, school, contracts, field service)"
-  ./scripts/odoo-addons.sh >/dev/null && ok "Add-ons ready (install them from Odoo's Apps screen)" ;;
+  if ./scripts/odoo-addons.sh >/dev/null; then ok "Add-ons ready (install them from Odoo's Apps screen)"
+  else warn "Could not fetch the Odoo add-ons; the suite works without them. Retry: ./scripts/odoo-addons.sh"; fi ;;
 esac
 
 # ---------- 6. start ----------
@@ -411,8 +418,9 @@ fi
 # ---------- 7. backups + security updates ----------
 if [ "$LOCAL" = 0 ] && [ "$BACKUPS" = 1 ] && [ -d /etc/cron.d ]; then
   cat > /etc/cron.d/maktab-backup <<EOF
-# Maktab Suite: nightly backup at 02:30, keep 14 days. Copy $INSTALL_DIR/backups off this server.
-30 2 * * * root cd $INSTALL_DIR && ./scripts/backup.sh >/var/log/maktab-backup.log 2>&1 && find $INSTALL_DIR/backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
+# Maktab Suite: nightly backup at 02:30, keep 14 days. Set BACKUP_COPY_CMD and
+# BACKUP_ALERT_URL in $INSTALL_DIR/.env to copy each backup off the server and be told of failures.
+30 2 * * * root cd $INSTALL_DIR && { date; ./scripts/backup.sh && find $INSTALL_DIR/backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +; } >>/var/log/maktab-backup.log 2>&1
 EOF
   chmod 644 /etc/cron.d/maktab-backup
   ok "Nightly backups to $INSTALL_DIR/backups (kept 14 days)"

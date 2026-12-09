@@ -18,7 +18,9 @@ upstream issue exploitable, that part is in scope.
 
 - Keep `.env` private (`chmod 600 .env`). It holds every secret.
 - Upgrade images regularly. Versions are pinned in `.env`, so read release notes first.
-- Enable two-factor authentication in Authentik (**Flows → default-authentication-flow**).
+- Keep two-factor sign-in required (the default; the `maktab-mfa` stage of the
+  `maktab-sign-in` flow). Do not set `MAKTAB_MFA=skip` on a server reachable from the internet.
 - Restrict Jitsi rooms (`ENABLE_AUTH`) if meetings must not be open to anyone with the link.
 - Only trusted users should create Grist documents, or enable its gVisor sandbox.
-- Run `./scripts/backup.sh` on a schedule and keep copies off the server.
+- Backups run nightly. Set `BACKUP_COPY_CMD` to copy them off the server and
+  `BACKUP_ALERT_URL` to be told when one fails. Test `./scripts/restore.sh` on a spare server.

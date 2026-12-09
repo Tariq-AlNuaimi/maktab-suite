@@ -447,16 +447,31 @@ entries:
       order: 10
     attrs:
       stage: !KeyOf maktab-identification
+  # Two-factor sign-in. By default every user must use an authenticator app or a
+  # security key / passkey, and sets one up at their first sign-in.
+  # MAKTAB_MFA=skip in .env makes it optional (not recommended).
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: maktab-mfa
+    identifiers:
+      name: maktab-mfa
+    attrs:
+      device_classes: [totp, webauthn, static]
+      not_configured_action: !Env [MAKTAB_MFA, configure]
+      configuration_stages:
+        - !Find [
+            authentik_stages_authenticator_totp.authenticatortotpstage,
+            [name, default-authenticator-totp-setup],
+          ]
+        - !Find [
+            authentik_stages_authenticator_webauthn.authenticatorwebauthnstage,
+            [name, default-authenticator-webauthn-setup],
+          ]
   - model: authentik_flows.flowstagebinding
     identifiers:
       target: !KeyOf maktab-sign-in
       order: 30
     attrs:
-      stage:
-        !Find [
-          authentik_stages_authenticator_validate.authenticatorvalidatestage,
-          [name, default-authentication-mfa-validation],
-        ]
+      stage: !KeyOf maktab-mfa
   - model: authentik_flows.flowstagebinding
     identifiers:
       target: !KeyOf maktab-sign-in

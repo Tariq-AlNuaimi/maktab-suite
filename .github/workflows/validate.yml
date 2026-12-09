@@ -76,6 +76,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The installer refuses the example password
+        run: |
+          out="$(bash install.sh --local --yes --bundles productivity --password 'Change-This-Password-1' 2>&1 || true)"
+          echo "$out" | tail -n 2
+          echo "$out" | grep -q "still the example"
+          test ! -e .env
       - name: Install (productivity bundle on maktab.localhost)
         run: bash install.sh --local --yes --bundles productivity
       - name: Every app answers
@@ -88,9 +94,20 @@ jobs:
           done
       - name: Back up and restore
         run: |
+          sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          sql postgres "CREATE DATABASE ci_check"
+          sql ci_check "CREATE TABLE t (v text); INSERT INTO t VALUES ('before')"
+          # a file in an app volume, too
+          docker run --rm -v maktab_vikunja-files:/v alpine sh -c 'echo before > /v/ci-check.txt'
           ./scripts/backup.sh backups/ci
           test -s backups/ci/postgres.sql.gz && test -s backups/ci/secrets.tar.gz
+          # change both, then restore: the backup's values must come back
+          sql ci_check "UPDATE t SET v = 'after'"
+          docker run --rm -v maktab_vikunja-files:/v alpine sh -c 'echo after > /v/ci-check.txt'
           MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/ci
+          [ "$(sql ci_check 'SELECT v FROM t')" = before ]
+          [ "$(docker run --rm -v maktab_vikunja-files:/v alpine cat /v/ci-check.txt)" = before ]
+          echo "database row and volume file restored"
           code=000
           for _ in $(seq 1 60); do code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve auth.maktab.localhost:443:127.0.0.1 https://auth.maktab.localhost/-/health/live/ || true); [ "$code" = 200 ] && break; sleep 5; done
           echo "auth after restore -> $code"; [ "$code" = 200 ]

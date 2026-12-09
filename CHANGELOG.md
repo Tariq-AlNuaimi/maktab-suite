@@ -7,6 +7,30 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
+### Security
+
+- Two-factor sign-in is required for every account by default (`MAKTAB_MFA=skip` to opt out).
+- The installer refuses the example password from `deploy/cloud-init.yaml`.
+
+### Fixed
+
+- A failed backup now stops with an error and never reports success; the
+  update refuses to start without a good backup. Restore stops on any database
+  error and checks every database came back. It also stops apps of bundles that
+  are switched off but still running, which used to keep their old databases.
+- Backups work when run by a non-root user (volume copies are owned by the caller).
+- Every image, including Nextcloud, Odoo, Wiki.js, LimeSurvey, Forgejo, Penpot
+  and the core services, is pinned to an exact release; Renovate also tracks the
+  Jitsi and Penpot tags.
+- The optional Odoo add-ons (OCA, OpenEduCat) are fetched at reviewed commits,
+  not branch heads; a failed fetch is reported.
+
+### Added
+
+- `BACKUP_ALERT_URL`: ping a monitor (for example healthchecks.io) after each
+  backup, and on failure. The nightly backup log keeps every run.
+- CI checks that data written before a backup is back after the restore.
+
 ## [0.1.0] - 2026-12-09
 
 First public release.
@@ -34,7 +58,8 @@ version's settings (image pins and new secrets) properly.
 
 - Each app's own admin account gets its own random password; only the SSO admin
   uses the password you choose.
-- Every app image is pinned to an exact release (or a major line for core services).
+- App images are pinned to release tags (core services and some apps to a major line;
+  tightened to exact releases after 0.1.0).
 - Updates take a backup first and keep image versions you changed yourself.
 
 [Unreleased]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.1.0...HEAD
