@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to Maktab Suite. Versions follow [Semantic Versioning](https://semver.org/):
+a **major** version may need manual steps (they are listed here), a **minor**
+version adds apps or features, a **patch** version fixes things. Re-run
+`sudo bash install.sh` to update; it takes a backup first.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-09
+
+First public release.
+
+### Added
+
+- Seven bundles on one server: office, comms, productivity, business, creative,
+  dev and AI (36 apps), plus the always-on core (gateway, SSO, PostgreSQL, Valkey, portal).
+- One-command installer (`install.sh`) and paste-and-go `deploy/cloud-init.yaml`.
+- Single sign-on with a Maktab-branded Authentik flow; one-click sign-in to
+  Drive, Chat, Tasks, Wiki, Design, Code and Business (Odoo).
+- The Maktab bar on every app (home, app switcher, account, sign-out; Arabic or English).
+- First-run setup with no forms for Odoo, Wiki, Sign and Help Desk.
+- Thawani payments module for Odoo; optional OCA and OpenEduCat add-ons.
+- Nightly backups with `scripts/restore.sh`; optional automatic off-server copy.
+- Bilingual portal, also published as the project website.
+
+### Upgrading from a pre-release install
+
+Run `sudo bash install.sh` **twice**. The first run still uses the old
+installer, which fetches the new version last; the second run applies the new
+version's settings (image pins and new secrets) properly.
+
+### Security
+
+- Each app's own admin account gets its own random password; only the SSO admin
+  uses the password you choose.
+- Every app image is pinned to an exact release (or a major line for core services).
+- Updates take a backup first and keep image versions you changed yourself.
+
+[Unreleased]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Tariq-AlNuaimi/maktab-suite/releases/tag/v0.1.0

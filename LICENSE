@@ -21,5 +21,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 This licence covers the files in this repository (compose files, configuration,
-scripts and portal). Each application the suite deploys keeps its own licence;
-see docs/APPS.md.
+scripts and portal), with one exception: the Odoo modules in
+config/odoo/addons/payment_thawani/ and config/odoo/addons/maktab_suite/ are
+licensed under the GNU Lesser General Public License v3.0 (LGPL-3.0-only), as
+Odoo modules customarily are; the full text is in each module's LICENSE file.
+Each application the suite deploys keeps its own licence; see docs/APPS.md.

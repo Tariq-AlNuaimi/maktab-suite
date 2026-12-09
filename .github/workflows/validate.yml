@@ -8,7 +8,7 @@ jobs:
   compose:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate a throwaway .env
         run: ./scripts/init-env.sh
       - name: Every bundle parses
@@ -37,10 +37,63 @@ jobs:
   bar-plugin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.22"
       - name: Gateway plugin tests
         working-directory: config/traefik/plugins-local/src/github.com/maktab-suite/maktabbar
         run: go vet ./... && go test ./...
+  odoo-modules:
+    # The suite's own Odoo modules (Thawani payments, Maktab branding): install
+    # them on a throwaway database and run their tests.
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+        options: --health-cmd "pg_isready -U odoo" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the modules and run their tests
+        run: |
+          image="$(sed -n 's/^ODOO_IMAGE=//p' .env.example)"
+          docker run --rm --network "${{ job.services.db.network }}" \
+            -e HOST=db -e USER=odoo -e PASSWORD=odoo \
+            -v "$PWD/config/odoo/addons:/mnt/extra-addons:ro" "$image" -- \
+            -d test -i payment_thawani,maktab_suite \
+            --test-tags /payment_thawani,/maktab_suite \
+            --stop-after-init --without-demo=all 2>&1 | tee odoo.log
+          grep -q " 0 failed, 0 error(s)" odoo.log
+          ! grep -E "ERROR|CRITICAL" odoo.log
+  install-smoke:
+    # Run the real installer on a fresh machine (laptop mode, a small bundle),
+    # check that the apps answer, then back up and restore.
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install (productivity bundle on maktab.localhost)
+        run: bash install.sh --local --yes --bundles productivity
+      - name: Every app answers
+        run: |
+          probe() { curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+          for target in "maktab.localhost /" "auth.maktab.localhost /-/health/live/" "tasks.maktab.localhost /" "wiki.maktab.localhost /" "survey.maktab.localhost /"; do
+            set -- $target; code=000
+            for _ in $(seq 1 60); do code=$(probe "$1" "$2" || true); case "$code" in 2??|3??) break ;; esac; sleep 5; done
+            echo "$1 -> $code"; case "$code" in 2??|3??) ;; *) exit 1 ;; esac
+          done
+      - name: Back up and restore
+        run: |
+          ./scripts/backup.sh backups/ci
+          test -s backups/ci/postgres.sql.gz && test -s backups/ci/secrets.tar.gz
+          MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/ci
+          code=000
+          for _ in $(seq 1 60); do code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve auth.maktab.localhost:443:127.0.0.1 https://auth.maktab.localhost/-/health/live/ || true); [ "$code" = 200 ] && break; sleep 5; done
+          echo "auth after restore -> $code"; [ "$code" = 200 ]
+      - name: Logs on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 80

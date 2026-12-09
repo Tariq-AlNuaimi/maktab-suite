@@ -1,0 +1,8 @@
+# Keeps the CI actions (pinned by commit) up to date. App images are handled by
+# Renovate (renovate.json), because they are pinned in the settings template.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

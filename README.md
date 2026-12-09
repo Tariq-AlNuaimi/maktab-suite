@@ -34,6 +34,10 @@ The full app list with licences is in **[docs/APPS.md](docs/APPS.md)**.
 One sign-in at `auth.DOMAIN` opens every app. The Authentik launcher groups them by
 bundle ([screenshot](docs/screenshots/sso-launcher.png)).
 
+**Website:** [maktab-suite.vercel.app](https://maktab-suite.vercel.app) ·
+**Status:** early release (0.x), see [CHANGELOG.md](CHANGELOG.md) and
+[Project status](#project-status) before running it for a business.
+
 ---
 
 ## Bundles
@@ -46,17 +50,22 @@ and OmanNet) ship with the suite as an Odoo module: install _Payment Provider: T
 
 | Bundle           | Apps                                                                                                                                        | Approx. RAM |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| core (always on) | Gateway, SSO, PostgreSQL, Valkey, portal                                                                                                    | 1.5 GB      |
+| core (always on) | Gateway, SSO, PostgreSQL, Valkey, portal                                                                                                    | 2 GB        |
 | `office`         | Drive, Calendar, Contacts, Notes, Boards (Nextcloud) · Docs/Sheets/Slides (Collabora) · PDF tools · Records (Grist) · Diagrams · Whiteboard | 3 GB        |
 | `comms`          | Mail server + webmail · Meet (Jitsi) · Chat (Matrix/Element) · Sign (DocuSeal)                                                              | 3 GB        |
 | `productivity`   | Tasks & Projects (Vikunja) · Wiki (Wiki.js) · Survey (LimeSurvey)                                                                           | 1 GB        |
 | `business`       | Odoo: Accounting, Invoicing, CRM, Inventory, POS, HR, Website · Help Desk (Chatwoot)                                                        | 3 GB        |
-| `creative`       | Design (Penpot)                                                                                                                             | 1.5 GB      |
-| `ai`             | Private assistant (AnythingLLM + Ollama, model runs locally)                                                                                | 4–8 GB      |
-| `dev`            | Code & CI: Git hosting, code review, issues, packages, CI (Forgejo)                                                                         | 0.5 GB      |
+| `creative`       | Design (Penpot)                                                                                                                             | 2 GB        |
+| `ai`             | Private assistant (AnythingLLM + Ollama, model runs locally)                                                                                | 6 GB        |
+| `dev`            | Code: Git hosting, code review, issues, packages (Forgejo)¹                                                                                 | 1 GB        |
 
-**Server sizing:** office + comms needs about 8 GB RAM and 4 vCPU. `all` needs
-**16 GB minimum, 32 GB recommended**, plus disk for your files.
+¹ Forgejo Actions is switched on, but no CI runner ships with the suite: register a
+[Forgejo runner](https://forgejo.org/docs/latest/admin/actions/) on another machine to run jobs.
+
+The RAM column is what the installer adds up and checks before it starts. For the
+server to buy (RAM, vCPU and disk per bundle mix), see
+[docs/DEPLOY.md](docs/DEPLOY.md#1-choose-a-server): office + comms needs about 8 GB
+RAM and 4 vCPU; `all` needs **16 GB minimum, 32 GB recommended**, plus disk for your files.
 
 ---
 
@@ -109,7 +118,7 @@ you chose. It is also saved in `credentials.txt` in the install folder.
 | `https://wiki.DOMAIN/login?all=1` (everyone else: one-click SSO)      | `ADMIN_EMAIL`                                                                                           | `WIKIJS_ADMIN_PASSWORD`                                                           |
 | `https://sign.DOMAIN`                                                 | `ADMIN_EMAIL`                                                                                           | `DOCUSEAL_ADMIN_PASSWORD`                                                         |
 | `https://helpdesk.DOMAIN`                                             | `ADMIN_EMAIL`                                                                                           | `CHATWOOT_ADMIN_PASSWORD`                                                         |
-| AI                                                                    | the first account you create becomes admin                                                              | —                                                                                 |
+| AI                                                                    | the first account you create becomes admin: open `https://ai.DOMAIN` yourself right after install       | —                                                                                 |
 
 Create users once in Authentik (**Admin → Directory → Users**). They can then use
 everything behind the gateway, and Drive, Chat, Tasks, Wiki, Design, Code and
@@ -170,18 +179,32 @@ gateway, because it would break those clients.
 ```sh
 docker compose ps                       # status
 docker compose logs -f <service>        # logs
-docker compose pull && docker compose up -d   # upgrade (pin versions in .env first)
-./scripts/backup.sh                     # back up databases + volumes
+sudo bash install.sh                    # update: backup, new version, restart
+./scripts/backup.sh                     # back up now (also runs nightly)
+./scripts/restore.sh backups/<date>     # restore a backup (replaces all data)
 ```
 
-**Upgrades.** Image versions are pinned in `.env` (`*_IMAGE` variables). Upgrade one
-app at a time and read its release notes first. Nextcloud and Odoo must be upgraded
-one major version at a time.
+**Updates.** Re-run `sudo bash install.sh` in the install folder. It takes a backup
+first (and stops if the backup fails), fetches the new version, then runs **that
+version's** installer, so new settings and secrets are added before anything starts.
+Every app is pinned to an exact release (or a major line for the core services) in
+`.env` (`*_IMAGE`). An update moves only the versions you left at the default; a
+version you changed yourself is kept and reported. Nextcloud and Odoo must move one
+major version at a time. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
-**Backups.** `scripts/backup.sh` writes `postgres.sql.gz` (every database) and one
-tarball per volume. To restore: create a fresh `docker compose up -d postgres` and run
-`gunzip -c postgres.sql.gz | docker compose exec -T postgres psql -U postgres`. Then
-untar each volume back before starting the apps. Copy backups off the server.
+**Backups.** The installer schedules `scripts/backup.sh` every night at 02:30 and keeps
+14 days in `backups/` (readable only by root). Each backup holds every database, every
+data volume (each app is paused for the seconds its volume takes to copy, and Drive is
+put in maintenance mode), your `.env` and `credentials.txt`, and checksums.
+`./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
+with the backup; it also works on a fresh server after cloning this repository. The
+backup/restore cycle is tested end to end before each release.
+
+A backup on the same disk does not survive losing the server. Set `BACKUP_COPY_CMD`
+in `.env` to copy each backup elsewhere automatically, for example
+`BACKUP_COPY_CMD=rclone copy {dir} myremote:maktab/{name}` (rclone supports S3,
+Backblaze, Google Drive and others). The copy holds your secrets: use an encrypted
+remote (rclone `crypt`) or a private bucket.
 
 **Adding a bundle later.** Add it to `COMPOSE_PROFILES` and run `docker compose up -d`.
 The `db-init` service creates its database automatically.
@@ -197,6 +220,12 @@ The `db-init` service creates its database automatically.
 - Jitsi rooms are open to anyone with the link. For authenticated meetings, enable
   Jitsi's JWT or internal auth (`ENABLE_AUTH`).
 - Traefik reads the Docker socket (read-only). On hardened hosts, use a socket proxy.
+- Every app container shares one internal Docker network. Grist trusts the e-mail
+  header the gateway sets, so a compromised container on that network could act as
+  any Grist user. Network segmentation is on the [roadmap](docs/APPS.md); until
+  then, treat every app as part of one trust zone.
+- Each app's own admin account has its own random password (in `credentials.txt`);
+  only the single sign-on admin uses the password you chose.
 - AI runs fully locally. No prompt or document leaves your server.
 - Grist's Python formulas run unsandboxed in this default setup. Only trusted users
   should create Grist documents, or enable gVisor (`GRIST_SANDBOX_FLAVOR=gvisor`).
@@ -206,8 +235,8 @@ The `db-init` service creates its database automatically.
 - **IPv6-disabled hosts** are supported: Authentik and Collabora are bound to IPv4 explicitly.
 - **Behind another proxy or load balancer:** forward 80/443 to Traefik as plain TCP
   (TLS passthrough), or switch Traefik's ACME challenge to DNS.
-- **Kubernetes:** every component here has an official Helm chart. This compose
-  file is the reference for how they are wired together.
+- **Kubernetes:** not supported by this repository. Most components publish Helm
+  charts (official or community); this compose file shows how they are wired together.
 
 ## Repository layout
 
@@ -217,19 +246,39 @@ stacks/core.yaml          Traefik, Authentik, PostgreSQL, Valkey, portal, db-ini
 stacks/<bundle>.yaml      office, comms, productivity, business, creative, ai, dev
 config/                   per-app configuration and first-boot hooks
 portal/                   static bilingual portal (edit brand.js / apps.js to rebrand)
-scripts/                  init-env.sh, backup.sh, odoo-addons.sh
+scripts/                  init-env.sh, backup.sh, restore.sh, odoo-addons.sh
 docs/APPS.md              app map, licences, roadmap
 docs/DEPLOY.md            server deployment guide
+docs/ARCHITECTURE.md      how the pieces fit together
 ```
+
+## Project status
+
+Maktab Suite is young (first release December 2026) and maintained by one
+person, [Tariq Al-Naaimi](https://github.com/Tariq-AlNuaimi), on a best-effort
+basis. It was written with substantial help from an AI coding assistant; every
+change is reviewed, and the installer, single sign-on, backup and restore are
+tested on real servers and in CI (see `.github/workflows/validate.yml`).
+
+What that means for you:
+
+- Try it on a spare server first, and test a restore before you rely on it.
+- Pin to a release tag if you want to choose when to update
+  (`sudo MAKTAB_BRANCH=v0.1.0 bash install.sh` on a new server). To move to a
+  newer release later: `git fetch --tags && git checkout v0.2.0`, then `sudo bash install.sh`.
+- The apps themselves (Nextcloud, Odoo, Matrix and others) are mature and
+  maintained by their own projects; Maktab is the wiring between them.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as
-described in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+AI assistants: start with [AGENTS.md](AGENTS.md). Report security issues privately,
+as described in [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-The glue in this repository (compose files, scripts, portal) is MIT-licensed (see [LICENSE](LICENSE)). Each
+The glue in this repository (compose files, scripts, portal) is MIT-licensed (see [LICENSE](LICENSE)); the two
+Odoo modules in `config/odoo/addons/` are LGPL-3.0, like Odoo's own modules. Each
 bundled application keeps its own licence (see [docs/APPS.md](docs/APPS.md)). All
 names and logos belong to their owners. Maktab Suite is not affiliated with any of
 these projects.

@@ -57,7 +57,9 @@ start; Let's Encrypt needs it.
 # as root, or with sudo
 apt update && apt upgrade -y
 curl -fsSL https://get.docker.com | sh          # Docker Engine + Compose plugin
-adduser maktab && usermod -aG docker maktab     # a non-root user for the suite
+adduser maktab && usermod -aG docker maktab     # a separate user for the suite
+# (members of the docker group can control Docker, which is root-equivalent:
+#  give this account only to people who already have root)
 
 # firewall: SSH, web, mail, video calls, Git over SSH
 apt install -y ufw
@@ -115,9 +117,10 @@ Optional Odoo add-ons (contracts and subscriptions, field service):
 3. In Authentik, open **Admin → Directory → Users** and create your users.
    Turn on two-factor authentication for administrators
    (**Settings → MFA devices**).
-4. Open each app's first-time page (see the README's **First sign-in** table):
-   Odoo's database wizard (choose **Oman**), Stalwart's setup wizard, and the
-   first-account pages of Wiki, Sign and Help Desk.
+4. Finish the one setup the suite cannot do for you: Stalwart's mail setup
+   wizard at `https://mailadmin.example.om` (see the README's **First sign-in**
+   table). Odoo's database, Wiki, Sign and Help Desk are created on the first
+   start. In Odoo, set your company and country **Oman** in Settings.
 
 ## 6. Check that it works
 
@@ -143,33 +146,37 @@ discovery files that point them to `matrix.example.om`.
 ## 8. Backups
 
 ```sh
-./scripts/backup.sh                 # writes ./backups/<date-time>/
+./scripts/backup.sh                       # writes ./backups/<date-time>/ (root-only)
+./scripts/restore.sh backups/<date-time>  # replaces ALL data with that backup
 ```
 
-Schedule it daily and copy the result off the server:
+A backup holds every database, every data volume, `.env` and
+`credentials.txt` (restored apps need the same secrets to read their own data),
+plus checksums. The installer schedules it every night at 02:30 and keeps 14
+days. On a manual install, schedule it yourself:
 
 ```sh
 crontab -e
 # 02:30 every night, keep 14 days
-30 2 * * * cd ~/maktab-suite && ./scripts/backup.sh && find backups -maxdepth 1 -mtime +14 -exec rm -rf {} +
+30 2 * * * cd ~/maktab-suite && ./scripts/backup.sh && find backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
 ```
 
-Copy `backups/` to another machine or object storage (for example with
-`rclone` or `restic`). **Also keep a copy of `.env`** somewhere safe and
-private: restored apps need the same secrets (for example Authentik's and
-Nextcloud's keys) to read their own data. Test a
-restore at least once (the README's **Operating it** section shows how).
+**Copy backups off the server**: set `BACKUP_COPY_CMD` in `.env` (for example
+`rclone copy {dir} myremote:maktab/{name}`) and each backup is copied after it
+is written. The copy contains your secrets, so use an encrypted remote (rclone
+`crypt`) or a private bucket. Test a restore on a spare server once.
 
 ## 9. Updates
 
 - **Security updates of the server:** `apt install unattended-upgrades`.
-- **Apps:** image versions are pinned in `.env`. To upgrade one app, change its
-  `*_IMAGE` line, read that project's release notes, back up, then run
+- **The suite:** run `sudo bash install.sh` again in the install folder. It
+  backs up first, fetches the new version, adds any new settings and secrets,
+  moves image versions you left at the default, keeps the ones you changed, and
+  restarts the apps.
+- **One app by hand:** change its `*_IMAGE` line in `.env`, read that project's
+  release notes, run `./scripts/backup.sh`, then
   `docker compose pull <service> && docker compose up -d <service>`.
 - **Nextcloud and Odoo** must move one major version at a time.
-- **This repository:** `git pull`, compare `.env.example` with your `.env` for
-  new variables (`./scripts/init-env.sh` never overwrites an existing `.env`),
-  then `docker compose up -d`.
 
 ## 10. Hardening checklist
 

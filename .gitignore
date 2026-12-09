@@ -1,5 +1,10 @@
 .env
 *.log
+# written by install.sh / backup.sh on the server: passwords and data
+credentials.txt
+backups/
+.env.*
+!.env.example
 # fetched by scripts/odoo-addons.sh
 config/odoo/addons/*
 !config/odoo/addons/.gitkeep

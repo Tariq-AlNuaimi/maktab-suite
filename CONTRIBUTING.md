@@ -37,6 +37,8 @@ COMPOSE_PROFILES=all docker compose config -q # every bundle must still parse
 
 Then boot at least the bundle you touched with `DOMAIN=maktab.localhost` and check
 that its sub-domain loads. Describe what you tested in the pull request. CI runs the
-same `compose config` check on every push.
+`compose config` check for every bundle, shellcheck, the gateway plugin tests and the
+Odoo module tests, then installs the `productivity` bundle on a fresh machine and
+backs it up and restores it. It does not boot every bundle: say which ones you booted.
 
 Keep pull requests small: one app or one fix each.

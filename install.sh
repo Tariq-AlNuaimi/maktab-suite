@@ -13,7 +13,7 @@
 #   --domain example.om       your domain (its A and *.A records point here)
 #   --email you@example.om    administrator / certificate email
 #   --bundles office,comms    office comms productivity business creative dev ai | all
-#   --password '...'          admin password for every app (default: generated)
+#   --password '...'          password of the single sign-on admin (default: generated)
 #   --name 'My Office'        suite name shown in the portal and sign-in pages
 #   --dir /opt/maktab-suite   where to install (default)
 #   --local                   try it on this computer at https://maktab.localhost
@@ -105,6 +105,20 @@ INSTALL_DIR="$SELF_DIR"
 envget() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n 1 || true; }
 UPDATE=0
 [ -f .env ] && UPDATE=1
+
+# An update fetches the new version FIRST and re-runs its own installer, so new
+# settings, secrets and fixes from that version apply to that version's code.
+if [ "$UPDATE" = 1 ] && [ -d .git ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
+  step "Updating Maktab Suite"
+  if [ -n "$(docker compose ps -q postgres 2>/dev/null)" ] && [ -x scripts/backup.sh ]; then
+    if ./scripts/backup.sh >/dev/null 2>&1; then ok "Backup taken before the update (in ./backups)"
+    else die "The backup before the update failed; nothing was changed. See: ./scripts/backup.sh"; fi
+  fi
+  prev="$(git rev-parse HEAD)"
+  if git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"
+  else warn "Could not update the code automatically (local changes?); re-applying this version."; fi
+  MAKTAB_UPDATED=1 MAKTAB_PREV_REF="$prev" exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
+fi
 # an existing laptop install stays a laptop install
 case "$(envget DOMAIN)" in *.localhost) LOCAL=1 ;; esac
 
@@ -303,12 +317,10 @@ gen() { openssl rand -hex 24; }
 umask 077
 if [ "$UPDATE" = 0 ]; then
   ./scripts/init-env.sh >/dev/null
-  for k in AUTHENTIK_BOOTSTRAP_PASSWORD NEXTCLOUD_ADMIN_PASSWORD STALWART_ADMIN_PASSWORD \
-           FORGEJO_ADMIN_PASSWORD LIMESURVEY_ADMIN_PASSWORD COLLABORA_ADMIN_PASSWORD \
-           ODOO_ADMIN_PASSWORD DOCUSEAL_ADMIN_PASSWORD WIKIJS_ADMIN_PASSWORD \
-           CHATWOOT_ADMIN_PASSWORD; do
-    set_env "$k" "$PASSWORD"
-  done
+  # Your password is for the single sign-on admin. Each app's own (rarely used)
+  # admin account keeps its separate random password, listed in credentials.txt,
+  # so one leaked app password does not open every app.
+  set_env AUTHENTIK_BOOTSTRAP_PASSWORD "$PASSWORD"
   set_env ACME_EMAIL "$EMAIL"
   ok "Generated a fresh secret for every app"
 else
@@ -319,19 +331,22 @@ else
     k="${line%%=*}"
     grep -q "^$k=" .env && continue
     v="${line#*=}"; [ "$v" = "__GENERATE__" ] && v="$(gen)"
-    # a new app's admin gets the same admin password as the rest of the suite
-    case "$k" in *_ADMIN_PASSWORD)
-      main_pw="$(grep -m1 '^AUTHENTIK_BOOTSTRAP_PASSWORD=' .env | cut -d= -f2-)"
-      [ -n "$main_pw" ] && v="$main_pw" ;;
-    esac
     set_env "$k" "$v"; added=$((added + 1))
   done < .env.example
   [ "$added" -gt 0 ] && ok "Added $added new setting(s) from this version"
-  # pinned image versions follow the release you are updating to
+  # Image versions move to this release's defaults, except ones you changed:
+  # a version that differs from the previous release's default is yours and stays.
+  prev_example=""
+  [ -n "${MAKTAB_PREV_REF:-}" ] && prev_example="$(git show "$MAKTAB_PREV_REF:.env.example" 2>/dev/null || true)"
+  kept=""
   while IFS= read -r line; do
-    k="${line%%=*}"
-    case "$k" in *_IMAGE|*_TAG) set_env "$k" "${line#*=}" ;; esac
+    k="${line%%=*}" new_v="${line#*=}"
+    cur="$(envget "$k")"
+    old_v="$(printf '%s\n' "$prev_example" | sed -n "s/^$k=//p" | tail -n 1)"
+    if [ -z "$cur" ] || [ "$cur" = "$old_v" ]; then set_env "$k" "$new_v"
+    elif [ "$cur" != "$new_v" ]; then kept="$kept $k"; fi
   done < <(grep -E '^[A-Z_]+_(IMAGE|TAG)=' .env.example)
+  [ -n "$kept" ] && warn "Kept your own image versions for:$kept"
 fi
 set_env DOMAIN "$DOMAIN"
 set_env PUBLIC_IP "$PUBLIC_IP"
@@ -341,10 +356,7 @@ set_env COMPOSE_PROFILES "$BUNDLES"
 umask 022
 ok "Settings saved in $INSTALL_DIR/.env (keep a private copy of this file)"
 
-# ---------- 5. code update + add-ons ----------
-if [ "$UPDATE" = 1 ] && [ -d .git ]; then
-  if git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"; else warn "Could not update the code automatically (local changes?)."; fi
-fi
+# ---------- 5. add-ons ----------
 case ",$BUNDLES," in *,business,*|*,all,*)
   step "Fetching Odoo add-ons (payroll, school, contracts, field service)"
   ./scripts/odoo-addons.sh >/dev/null && ok "Add-ons ready (install them from Odoo's Apps screen)" ;;
@@ -420,16 +432,19 @@ Maktab Suite: $DOMAIN
 Portal:          https://$DOMAIN
 Sign in (SSO):   https://auth.$DOMAIN   user: akadmin   password: $PASSWORD
 One sign-in opens Drive, Chat, Tasks, Wiki, Design, Code and Business (Odoo).
-The same password is set for these app admin accounts (local sign-in, rarely needed):
-  Drive (Nextcloud)  https://cloud.$DOMAIN/login?direct=1     user: admin
-  Business (Odoo)    https://erp.$DOMAIN/web/login?local=1    user: $(envget ADMIN_EMAIL)
-  Code (Forgejo)     https://git.$DOMAIN/user/login?local=1   user: forgejo-admin
-  Mail admin         https://mailadmin.$DOMAIN   user: admin
-  Surveys            https://survey.$DOMAIN/admin user: admin
-  Wiki               https://wiki.$DOMAIN/login?all=1  user: $(envget ADMIN_EMAIL)
-  Sign (DocuSeal)    https://sign.$DOMAIN       user: $(envget ADMIN_EMAIL)
-  Help Desk          https://helpdesk.$DOMAIN   user: $(envget ADMIN_EMAIL)
+
+Each app also has its own admin account with its own password. You rarely need
+them: they are for recovery when single sign-on is down.
+  Drive (Nextcloud)  https://cloud.$DOMAIN/login?direct=1    admin / $(envget NEXTCLOUD_ADMIN_PASSWORD)
+  Business (Odoo)    https://erp.$DOMAIN/web/login?local=1   $(envget ADMIN_EMAIL) / $(envget ODOO_ADMIN_PASSWORD)
+  Code (Forgejo)     https://git.$DOMAIN/user/login?local=1  forgejo-admin / $(envget FORGEJO_ADMIN_PASSWORD)
+  Mail admin         https://mailadmin.$DOMAIN               admin / $(envget STALWART_ADMIN_PASSWORD)
+  Surveys            https://survey.$DOMAIN/admin            admin / $(envget LIMESURVEY_ADMIN_PASSWORD)
+  Wiki               https://wiki.$DOMAIN/login?all=1        $(envget ADMIN_EMAIL) / $(envget WIKIJS_ADMIN_PASSWORD)
+  Sign (DocuSeal)    https://sign.$DOMAIN                    $(envget ADMIN_EMAIL) / $(envget DOCUSEAL_ADMIN_PASSWORD)
+  Help Desk          https://helpdesk.$DOMAIN                $(envget ADMIN_EMAIL) / $(envget CHATWOOT_ADMIN_PASSWORD)
 Change the akadmin password after the first sign-in (Settings > Password).
+Keep this file private (only root can read it); delete it once the passwords are stored safely.
 EOF
   umask 022
 fi
