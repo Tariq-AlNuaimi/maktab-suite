@@ -163,6 +163,99 @@ jobs:
           docker compose start postgres
           echo "$out" | tail -n 3
           echo "$out" | grep -q "no backup can be taken"
+      - name: Single sign-on, end to end (gateway app, groups)
+        run: |
+          set -o pipefail
+          ak_ready() {
+            docker compose up -d authentik-server authentik-worker
+            for _ in $(seq 1 60); do docker compose exec -T authentik-server ak healthcheck >/dev/null 2>&1 && break; sleep 5; done
+            docker compose exec -T authentik-server ak apply_blueprint custom/maktab.yaml >/dev/null
+          }
+          # the API sign-in below has no authenticator app
+          sed -i '/^MAKTAB_MFA=/d' .env && echo MAKTAB_MFA=skip >> .env
+          ak_ready
+          openssl rand -hex 16 > /tmp/e2e.pw
+          docker compose exec -T -e E2E_PW="$(cat /tmp/e2e.pw)" authentik-server ak shell -c '
+          import os
+          from authentik.core.models import User
+          from authentik.stages.password.models import PasswordDevice
+          u, _ = User.objects.get_or_create(username="e2e-user", defaults={"name": "E2E", "email": "e2e@example.com"})
+          PasswordDevice.set_password(u, os.environ["E2E_PW"], signal=False)'
+          bash .github/ci/sso-e2e.sh maktab.localhost survey e2e-user /tmp/e2e.pw /index.php/admin
+          # MAKTAB_APP_ACCESS=groups: refused until the user is in the app's group
+          echo MAKTAB_APP_ACCESS=groups >> .env
+          ak_ready
+          EXPECT=denied bash .github/ci/sso-e2e.sh maktab.localhost survey e2e-user /tmp/e2e.pw /index.php/admin
+          docker compose exec -T authentik-server ak shell -c '
+          from authentik.core.models import Group, User
+          Group.objects.get(name="app-web").users.add(User.objects.get(username="e2e-user"))'
+          bash .github/ci/sso-e2e.sh maktab.localhost survey e2e-user /tmp/e2e.pw /index.php/admin
       - name: Logs on failure
         if: failure()
         run: docker compose ps -a && docker compose logs --tail 80
+  bundles:
+    # Every other bundle installs and becomes healthy (AI is left out: its model
+    # download is too large for CI).
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        bundle: [office, comms, business, creative, dev]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the ${{ matrix.bundle }} bundle
+        run: MAKTAB_CHANNEL=hold bash install.sh --local --yes --bundles ${{ matrix.bundle }}
+      - name: Every app is running and healthy
+        run: |
+          for _ in $(seq 1 60); do ./scripts/check.sh --quiet >/dev/null && break; sleep 10; done
+          ./scripts/check.sh
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 60
+  update-rollback:
+    # Install the previous commit, update to this one, then roll back as
+    # README.md ("Rolling back an update") describes: the data must come back.
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Install the previous version
+        run: |
+          sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          echo "PREV=$(git rev-parse HEAD~1)" >> "$GITHUB_ENV"
+          git checkout -q HEAD~1
+          MAKTAB_CHANNEL=hold bash install.sh --local --yes --bundles productivity
+          sql postgres "CREATE DATABASE ci_check"
+          sql ci_check "CREATE TABLE t (v text); INSERT INTO t VALUES ('before-update')"
+      - name: Update to this commit
+        run: |
+          sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          git status --short --untracked-files=no
+          git checkout -q "$GITHUB_SHA"
+          MAKTAB_CHANNEL=hold bash install.sh --local --yes 2>&1 | tee /tmp/update.log
+          ls -d backups/before-update-*
+          grep -q "Every app is running" /tmp/update.log
+          [ "$(sql ci_check 'SELECT v FROM t')" = before-update ]
+          sql ci_check "UPDATE t SET v = 'after-update'"
+      - name: Roll back
+        run: |
+          sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          cp scripts/restore.sh /tmp/maktab-restore.sh
+          git checkout -q "$PREV"
+          MAKTAB_DIR="$PWD" MAKTAB_RESTORE_YES=1 bash /tmp/maktab-restore.sh --with-settings backups/before-update-*
+          [ "$(sql ci_check 'SELECT v FROM t')" = before-update ]
+          code=000
+          for _ in $(seq 1 60); do code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve auth.maktab.localhost:443:127.0.0.1 https://auth.maktab.localhost/-/health/live/ || true); [ "$code" = 200 ] && break; sleep 5; done
+          echo "auth after rollback -> $code"; [ "$code" = 200 ]
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 60

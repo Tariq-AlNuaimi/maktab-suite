@@ -9,12 +9,18 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Changed
 
+- Rolling back an update restores with the newest `restore.sh` (it reads every
+  backup format), in the installer's automatic rollback, its printed command and the
+  README.
 - Chat (Matrix) no longer federates with other Matrix servers by default. To keep
   talking to them, set `MATRIX_FEDERATION=*` (or a list of servers) in `.env` and run
   `docker compose up -d`.
 
 ### Added
 
+- CI: every bundle but AI installs and becomes healthy; an update from the previous
+  commit followed by a rollback brings the data back; single sign-on through the
+  gateway works end to end, including group-limited access.
 - Monitoring: `scripts/check.sh` runs every 5 minutes (apps running and healthy, free
   disk, a trusted certificate with 14+ days left, last night's backup) and reports to
   `MONITOR_URL`, which the installer asks for. CI checks it, including a stopped app.

@@ -205,7 +205,8 @@ fi
 rollback_hint() {
   if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] && [ "$MAKTAB_PREV_REF" != unknown ]; then
     echo "  To go back to the version before this update:" >&2
-    echo "    cd $SELF_DIR && git checkout $MAKTAB_PREV_REF && sudo ./scripts/restore.sh --with-settings $MAKTAB_PRE_BACKUP" >&2
+    echo "    cd $SELF_DIR && cp scripts/restore.sh /tmp/maktab-restore.sh && git checkout $MAKTAB_PREV_REF \\" >&2
+    echo "      && sudo MAKTAB_DIR=$SELF_DIR bash /tmp/maktab-restore.sh --with-settings $MAKTAB_PRE_BACKUP" >&2
     echo "  then set MAKTAB_CHANNEL=hold in .env so the next run does not update again." >&2
   fi
 }
@@ -560,8 +561,11 @@ elif [ -n "${MAKTAB_UPDATED:-}" ] && [ -n "${MAKTAB_PRE_BACKUP:-}" ]; then
   warn "After the update these apps are not healthy: $bad (see: docker compose logs <name>)"
   if [ "${MAKTAB_AUTO_ROLLBACK:-}" = 1 ] || { [ -n "$TTY" ] && ! confirm "Keep this version anyway (No = roll back now)?"; }; then
     step "Rolling back to the version before the update"
+    # this version's restore.sh reads the backup it just made, whatever the old one knew
+    newest_restore="$(mktemp)"; cp scripts/restore.sh "$newest_restore"
     git checkout -q "$MAKTAB_PREV_REF"
-    MAKTAB_RESTORE_YES=1 ./scripts/restore.sh --with-settings "$MAKTAB_PRE_BACKUP"
+    MAKTAB_DIR="$PWD" MAKTAB_RESTORE_YES=1 bash "$newest_restore" --with-settings "$MAKTAB_PRE_BACKUP"
+    rm -f "$newest_restore"
     # stay on this version until told otherwise
     if grep -q '^MAKTAB_CHANNEL=' .env; then sed -i 's/^MAKTAB_CHANNEL=.*/MAKTAB_CHANNEL=hold/' .env
     else echo 'MAKTAB_CHANNEL=hold' >> .env; fi

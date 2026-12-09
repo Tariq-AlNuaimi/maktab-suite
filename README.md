@@ -265,8 +265,9 @@ command. In general, go back to the code and the data from before the update:
 
 ```sh
 cd /opt/maktab-suite                     # your install folder
+cp scripts/restore.sh /tmp/maktab-restore.sh   # the newest restore reads every backup format
 git checkout <commit>                    # suite_commit in the backup's MANIFEST
-sudo ./scripts/restore.sh --with-settings backups/before-update-<date>
+sudo MAKTAB_DIR=$PWD bash /tmp/maktab-restore.sh --with-settings backups/before-update-<date>
 ```
 
 `--with-settings` also restores the settings file from the backup (the current one
@@ -362,11 +363,21 @@ docs/ARCHITECTURE.md      how the pieces fit together
 Maktab Suite is young (first release December 2026) and maintained by one
 person, [Tariq Al-Naaimi](https://github.com/Tariq-AlNuaimi), on a best-effort
 basis. It was written with substantial help from an AI coding assistant. On
-every push, CI (`.github/workflows/validate.yml`) installs the `productivity`
-bundle with the real installer on a fresh machine, checks the apps answer,
-writes a test record, backs up, restores and checks the record came back; it
-also runs the Odoo module tests. Single sign-on needs a real domain, so it is
-checked by hand on a test server before releases, not in CI.
+every push, CI (`.github/workflows/validate.yml`) runs the real installer on fresh
+machines and checks:
+
+- every bundle except AI installs and all its apps become healthy;
+- a test record survives backup and restore, an off-site (restic) round trip, and
+  backups in the earlier format;
+- updating from the previous commit, then rolling back as described below, brings
+  the data back;
+- signing in through the suite gateway works end to end (and a wrong password, or a
+  user outside an app's group, is refused);
+- the health check reports a stopped app; the Odoo module tests pass.
+
+Single sign-on into the apps that use OpenID Connect directly (Drive, Chat, Tasks,
+Wiki, ERP, Design, Code) needs a real domain and certificate, so it is checked by hand
+on a test server before releases, not in CI.
 
 What that means for you:
 

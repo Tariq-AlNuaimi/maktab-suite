@@ -19,7 +19,9 @@
 # Any error stops the restore with a message and a non-zero exit code.
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/.."
+# MAKTAB_DIR: the install folder, when this script runs from a copy elsewhere
+# (rolling back to an older version uses the newest copy: it reads every backup format)
+cd "${MAKTAB_DIR:-$(dirname "$0")/..}"
 SETTINGS="${MAKTAB_SETTINGS_FILE:-.env}"
 WITH_SETTINGS=0
 KEYFILE=""
