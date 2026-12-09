@@ -189,7 +189,8 @@ sudo bash install.sh                    # update: backup, new version, restart
 ```
 
 **Updates.** Re-run `sudo bash install.sh` in the install folder. It takes a backup
-first (and stops if the backup fails), fetches the new version, then runs **that
+into `backups/before-update-<date>` first (and stops if the backup fails, or if the
+suite is not running so no backup can be taken), fetches the new version, then runs **that
 version's** installer, so new settings and secrets are added before anything starts.
 Every image is pinned to an exact release tag in `.env` (`*_IMAGE`, `*_TAG`;
 Excalidraw, which publishes no releases, is pinned by digest). An update moves only the versions you left at the default; a
@@ -197,9 +198,12 @@ version you changed yourself is kept and reported. Nextcloud and Odoo must move 
 major version at a time. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 **Backups.** The installer schedules `scripts/backup.sh` every night at 02:30 and keeps
-14 days in `backups/` (readable only by root). Each backup holds every database, every
-data volume (each app is paused while its own volume is copied: seconds for most,
-minutes for a large Drive, so it runs at night; Drive is put in maintenance mode), your `.env` and `credentials.txt`, and checksums.
+the newest 14 in `backups/` (readable only by root; `BACKUP_KEEP`). A backup refuses to
+start when the disk is nearly full (`BACKUP_MIN_FREE_GB`). Each backup holds every
+database, every data volume (each app is paused while its own volume is copied: seconds
+for most, minutes for a large Drive, so it runs at night; Drive is in maintenance mode
+for the whole backup), your `.env` and `credentials.txt`, a `MANIFEST` with the suite
+version and app versions it was taken with, and checksums.
 `./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
 with the backup; it also works on a fresh server after cloning this repository. The
 backup/restore cycle is tested end to end before each release.
@@ -209,6 +213,23 @@ in `.env` to copy each backup elsewhere automatically, for example
 `BACKUP_COPY_CMD=rclone copy {dir} myremote:maktab/{name}` (rclone supports S3,
 Backblaze, Google Drive and others). The copy holds your secrets: use an encrypted
 remote (rclone `crypt`) or a private bucket.
+
+### Rolling back an update
+
+If something is wrong after an update, the installer's last lines show the exact
+command. In general, go back to the code and the data from before the update:
+
+```sh
+cd /opt/maktab-suite                     # your install folder
+git checkout <commit>                    # suite_commit in the backup's MANIFEST
+sudo ./scripts/restore.sh --with-settings backups/before-update-<date>
+```
+
+`--with-settings` also restores the settings file from the backup (the current one
+is kept as `.env.before-restore-<date>`), so every app runs the version its data was
+saved with; a newer app version may have already changed the data's format. Data
+written after the backup is lost. To take updates again later: `git checkout main`,
+then `sudo bash install.sh`.
 
 **Adding a bundle later.** Add it to `COMPOSE_PROFILES` and run `docker compose up -d`.
 The `db-init` service creates its database automatically.
@@ -275,9 +296,13 @@ checked by hand on a test server before releases, not in CI.
 What that means for you:
 
 - Try it on a spare server first, and test a restore before you rely on it.
-- Pin to a release tag if you want to choose when to update
-  (`sudo MAKTAB_BRANCH=v0.1.0 bash install.sh` on a new server). To move to a
-  newer release later: `git fetch --tags && git checkout v0.2.0`, then `sudo bash install.sh`.
+- No release has been tagged yet, so the installer follows `main`; every commit
+  on `main` has passed the CI above. Once releases appear on the
+  [Releases page](https://github.com/Tariq-AlNuaimi/maktab-suite/releases), you can
+  pin one to choose when to update: `sudo MAKTAB_BRANCH=<tag> bash install.sh` on a
+  new server, or `git fetch --tags && git checkout <tag>`, then `sudo bash install.sh`.
+- An update always takes a backup first and tells you how to roll back
+  ([Rolling back an update](#rolling-back-an-update)).
 - The apps themselves (Nextcloud, Odoo, Matrix and others) are mature and
   maintained by their own projects; Maktab is the wiring between them.
 

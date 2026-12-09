@@ -11,6 +11,10 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 - Two-factor sign-in is required for every account by default (`MAKTAB_MFA=skip` to opt out).
 - The installer refuses the example password from `deploy/cloud-init.yaml`.
+- Odoo links a suite account to an existing Odoo user only on an exact e-mail
+  match (the old match treated `_` and `%` as wildcards), never to an
+  administrator other than the one set up by the installer, and never to a
+  user already linked to another suite account. Covered by new module tests.
 
 ### Fixed
 
@@ -19,6 +23,12 @@ version adds apps or features, a **patch** version fixes things. Re-run
   error and checks every database came back. It also stops apps of bundles that
   are switched off but still running, which used to keep their old databases.
 - Backups work when run by a non-root user (volume copies are owned by the caller).
+- Drive (Nextcloud) is in maintenance mode for the whole backup, so its
+  database and files are saved at the same moment.
+- An update refuses to start when the suite is not running (no backup could be
+  taken); `MAKTAB_SKIP_BACKUP=1` overrides.
+- "Automatic security updates are on" is now true: the installer switches
+  `unattended-upgrades` on instead of only installing it.
 - Every image, including Nextcloud, Odoo, Wiki.js, LimeSurvey, Forgejo, Penpot
   and the core services, is pinned to an exact release; Renovate also tracks the
   Jitsi and Penpot tags.
@@ -30,6 +40,12 @@ version adds apps or features, a **patch** version fixes things. Re-run
 - `BACKUP_ALERT_URL`: ping a monitor (for example healthchecks.io) after each
   backup, and on failure. The nightly backup log keeps every run.
 - CI checks that data written before a backup is back after the restore.
+- Rolling back an update: each backup records the suite version and app versions
+  (`MANIFEST`); `restore.sh --with-settings` restores the settings from the
+  backup too; the installer prints the rollback command after an update.
+- Backups keep the newest `BACKUP_KEEP` (14) and refuse to start on a nearly
+  full disk (`BACKUP_MIN_FREE_GB`). The backup log is rotated.
+- Container logs are rotated (20 MB x 5 per app) on new servers.
 
 ## [0.1.0] - 2026-12-09
 

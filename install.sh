@@ -116,14 +116,24 @@ UPDATE=0
 # settings, secrets and fixes from that version apply to that version's code.
 if [ "$UPDATE" = 1 ] && [ -d .git ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
   step "Updating Maktab Suite"
-  if [ -n "$(docker compose ps -q postgres 2>/dev/null)" ] && [ -x scripts/backup.sh ]; then
-    if ./scripts/backup.sh >/dev/null 2>&1; then ok "Backup taken before the update (in ./backups)"
-    else die "The backup before the update failed; nothing was changed. See: ./scripts/backup.sh"; fi
+  # No update without a backup to roll back to (README.md, "Rolling back an update").
+  pre_backup=""
+  if [ "${MAKTAB_SKIP_BACKUP:-}" = 1 ]; then
+    warn "Updating WITHOUT a backup (MAKTAB_SKIP_BACKUP=1): there is nothing to roll back to."
+  elif [ -z "$(docker compose ps -q postgres 2>/dev/null)" ]; then
+    die "The suite is not running, so no backup can be taken before the update. Start it (docker compose up -d) and run this again, or run it with MAKTAB_SKIP_BACKUP=1 to update without a backup."
+  else
+    pre_backup="./backups/before-update-$(date +%Y%m%d-%H%M%S)"
+    log="$(mktemp)"
+    if ./scripts/backup.sh "$pre_backup" >"$log" 2>&1; then ok "Backup taken before the update: $pre_backup"
+    else tail -n 5 "$log" >&2; die "The backup before the update failed; nothing was changed. See: ./scripts/backup.sh"; fi
+    rm -f "$log"
   fi
   prev="$(git rev-parse HEAD)"
   if git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"
   else warn "Could not update the code automatically (local changes?); re-applying this version."; fi
-  MAKTAB_UPDATED=1 MAKTAB_PREV_REF="$prev" exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
+  MAKTAB_UPDATED=1 MAKTAB_PREV_REF="$prev" MAKTAB_PRE_BACKUP="$pre_backup" \
+    exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
 fi
 # an existing laptop install stays a laptop install
 case "$(envget DOMAIN)" in *.localhost) LOCAL=1 ;; esac
@@ -235,6 +245,14 @@ if [ "$LOCAL" = 0 ]; then
     ok "System packages"
   else
     warn "Not a Debian/Ubuntu server: make sure curl, git, openssl and Docker are installed."
+  fi
+
+  # Rotate container logs: without this they grow until the disk is full.
+  if [ ! -f /etc/docker/daemon.json ]; then
+    mkdir -p /etc/docker
+    printf '%s\n' '{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "5" } }' > /etc/docker/daemon.json
+    if systemctl is-active --quiet docker 2>/dev/null; then systemctl restart docker; fi
+    ok "Container logs are rotated (20 MB x 5 per app)"
   fi
 
   if ! docker compose version >/dev/null 2>&1; then
@@ -418,13 +436,29 @@ fi
 # ---------- 7. backups + security updates ----------
 if [ "$LOCAL" = 0 ] && [ "$BACKUPS" = 1 ] && [ -d /etc/cron.d ]; then
   cat > /etc/cron.d/maktab-backup <<EOF
-# Maktab Suite: nightly backup at 02:30, keep 14 days. Set BACKUP_COPY_CMD and
-# BACKUP_ALERT_URL in $INSTALL_DIR/.env to copy each backup off the server and be told of failures.
-30 2 * * * root cd $INSTALL_DIR && { date; ./scripts/backup.sh && find $INSTALL_DIR/backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +; } >>/var/log/maktab-backup.log 2>&1
+# Maktab Suite: nightly backup at 02:30; backup.sh keeps the newest BACKUP_KEEP (14).
+# Set BACKUP_COPY_CMD and BACKUP_ALERT_URL in $INSTALL_DIR/.env to copy each backup
+# off the server and be told of failures.
+30 2 * * * root cd $INSTALL_DIR && { date; ./scripts/backup.sh; } >>/var/log/maktab-backup.log 2>&1
 EOF
   chmod 644 /etc/cron.d/maktab-backup
-  ok "Nightly backups to $INSTALL_DIR/backups (kept 14 days)"
-  command -v unattended-upgrade >/dev/null 2>&1 && ok "Automatic security updates are on"
+  if [ -d /etc/logrotate.d ]; then
+    printf '%s\n' '/var/log/maktab-backup.log {' '  monthly' '  rotate 6' '  compress' '  missingok' '  notifempty' '}' \
+      > /etc/logrotate.d/maktab-backup
+  fi
+  ok "Nightly backups to $INSTALL_DIR/backups (the newest 14 are kept)"
+fi
+if [ "$LOCAL" = 0 ] && command -v unattended-upgrade >/dev/null 2>&1; then
+  # Debian/Ubuntu: install security updates every day (the package alone may not).
+  if ! apt-config dump 2>/dev/null | grep -q 'APT::Periodic::Unattended-Upgrade "1"'; then
+    printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' \
+      > /etc/apt/apt.conf.d/20auto-upgrades
+  fi
+  # ...and only say so when nothing else switches the daily apt jobs off
+  if apt-config dump 2>/dev/null | grep -q 'APT::Periodic::Unattended-Upgrade "1"' \
+    && ! apt-config dump 2>/dev/null | grep -q 'APT::Periodic::Enable "0"'; then
+    ok "Automatic security updates are on"
+  else warn "Could not switch on automatic security updates; see docs/DEPLOY.md, section 9."; fi
 fi
 
 # ---------- 8. summary ----------
@@ -469,3 +503,8 @@ SUDO="sudo "; [ "$LOCAL" = 1 ] && SUDO=""
 case ",$BUNDLES," in *,business,*|*,all,*) echo "  Business:  in https://erp.$DOMAIN, set your company and country (Oman) in Settings." ;; esac
 case ",$BUNDLES," in *,comms,*|*,all,*) echo "  Mail:      finish setup at https://mailadmin.$DOMAIN and add the DNS records it shows." ;; esac
 echo "  Update later by running this again: ${SUDO}bash $INSTALL_DIR/install.sh"
+if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] \
+  && [ "$MAKTAB_PREV_REF" != "$(git rev-parse HEAD 2>/dev/null)" ]; then
+  echo "  Something wrong after this update? Roll back to the version before it:"
+  echo "    cd $INSTALL_DIR && git checkout $MAKTAB_PREV_REF && ${SUDO}./scripts/restore.sh --with-settings $MAKTAB_PRE_BACKUP"
+fi

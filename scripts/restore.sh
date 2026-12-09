@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Restore a backup made by scripts/backup.sh onto this server.
 #
-# Usage:  ./scripts/restore.sh <backup-dir>
+# Usage:  ./scripts/restore.sh [--with-settings] <backup-dir>
 #
 # Works on the same server or a fresh one: clone the repository, put the
 # backup folder on the server, then run this. It
 #   1. checks the backup's checksums,
-#   2. restores the settings file and credentials.txt (if this folder has none),
+#   2. restores the settings file and credentials.txt if this folder has none,
+#      or always with --with-settings (the current file is kept as a copy):
+#      use that to roll back an update, so the apps run the versions the data
+#      was saved with (README.md, "Rolling back an update"),
 #   3. stops the suite, replaces every data volume and the databases,
 #   4. checks that every database came back, then starts the suite again.
 # Everything currently on this server's volumes is REPLACED by the backup.
@@ -15,8 +18,10 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 SETTINGS="${MAKTAB_SETTINGS_FILE:-.env}"
+WITH_SETTINGS=0
+if [ "${1:-}" = --with-settings ]; then WITH_SETTINGS=1; shift; fi
 SRC="${1:-}"
-[ -n "$SRC" ] && [ -d "$SRC" ] || { echo "Usage: $0 <backup-dir>" >&2; exit 1; }
+[ -n "$SRC" ] && [ -d "$SRC" ] || { echo "Usage: $0 [--with-settings] <backup-dir>" >&2; exit 1; }
 SRC="$(cd "$SRC" && pwd)"
 on_exit() { local rc=$?; [ "$rc" -eq 0 ] || echo "RESTORE FAILED (exit $rc). Fix the error above and run it again." >&2; }
 trap on_exit EXIT
@@ -24,11 +29,26 @@ trap on_exit EXIT
 echo "-> checking the backup"
 (cd "$SRC" && sha256sum -c --quiet SHA256SUMS)
 
+if [ -f "$SRC/MANIFEST" ]; then
+  made_with="$(sed -n 's/^suite_commit=//p' "$SRC/MANIFEST")"
+  running="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "   backup made $(sed -n 's/^date=//p' "$SRC/MANIFEST") with suite version ${made_with:0:12}"
+  if [ -n "$made_with" ] && [ "$made_with" != unknown ] && [ "$made_with" != "$running" ]; then
+    echo "   NOTE: this folder is at version ${running:0:12}. To roll back an update, first run" >&2
+    echo "         git checkout $made_with   and use --with-settings." >&2
+  fi
+fi
+
 if [ ! -f "$SETTINGS" ]; then
   echo "-> restoring settings and credentials"
   tar xzf "$SRC/secrets.tar.gz"
+elif [ "$WITH_SETTINGS" = 1 ]; then
+  keep="$SETTINGS.before-restore-$(date +%Y%m%d-%H%M%S)"
+  cp -p "$SETTINGS" "$keep"
+  echo "-> using the backup's settings and credentials (this server's were saved as $keep)"
+  tar xzf "$SRC/secrets.tar.gz"
 else
-  echo "-> keeping this server's settings file (delete it first to use the backup's)"
+  echo "-> keeping this server's settings file (--with-settings uses the backup's)"
 fi
 setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
 ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"

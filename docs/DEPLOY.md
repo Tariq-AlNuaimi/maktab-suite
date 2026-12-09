@@ -152,13 +152,15 @@ discovery files that point them to `matrix.example.om`.
 
 A backup holds every database, every data volume, `.env` and
 `credentials.txt` (restored apps need the same secrets to read their own data),
-plus checksums. The installer schedules it every night at 02:30 and keeps 14
-days. On a manual install, schedule it yourself:
+plus checksums and a `MANIFEST` of the versions it was taken with. The installer
+schedules it every night at 02:30; each run keeps the newest `BACKUP_KEEP` (14)
+and refuses to start when the disk is nearly full (`BACKUP_MIN_FREE_GB`). On a
+manual install, schedule it yourself:
 
 ```sh
 crontab -e
-# 02:30 every night, keep 14 days
-30 2 * * * cd ~/maktab-suite && ./scripts/backup.sh && find backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
+# 02:30 every night
+30 2 * * * cd ~/maktab-suite && ./scripts/backup.sh >> ~/maktab-backup.log 2>&1
 ```
 
 **Copy backups off the server**: set `BACKUP_COPY_CMD` in `.env` (for example
@@ -168,15 +170,23 @@ is written. The copy contains your secrets, so use an encrypted remote (rclone
 
 ## 9. Updates
 
-- **Security updates of the server:** `apt install unattended-upgrades`.
+- **Security updates of the server:** the installer installs `unattended-upgrades`
+  and switches it on (`/etc/apt/apt.conf.d/20auto-upgrades`). On a manual install:
+  `apt install unattended-upgrades && dpkg-reconfigure -plow unattended-upgrades`.
+- **Container logs:** the installer limits them to 20 MB x 5 per app in
+  `/etc/docker/daemon.json` (only if that file did not exist). On a manual install,
+  add `"log-opts": {"max-size": "20m", "max-file": "5"}` there.
 - **The suite:** run `sudo bash install.sh` again in the install folder. It
-  backs up first, fetches the new version, adds any new settings and secrets,
+  backs up first (and refuses if it cannot), fetches the new version, adds any new settings and secrets,
   moves image versions you left at the default, keeps the ones you changed, and
   restarts the apps.
 - **One app by hand:** change its `*_IMAGE` line in `.env`, read that project's
   release notes, run `./scripts/backup.sh`, then
   `docker compose pull <service> && docker compose up -d <service>`.
 - **Nextcloud and Odoo** must move one major version at a time.
+- **Rolling back:** `git checkout <commit>` (from the backup's `MANIFEST`), then
+  `./scripts/restore.sh --with-settings backups/before-update-<date>`; see the
+  README, "Rolling back an update".
 
 ## 10. Hardening checklist
 

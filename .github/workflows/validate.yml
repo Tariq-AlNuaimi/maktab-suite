@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: postgres:17-alpine
+        image: postgres:17.12-alpine
         env:
           POSTGRES_USER: odoo
           POSTGRES_PASSWORD: odoo
@@ -98,19 +98,28 @@ jobs:
           sql postgres "CREATE DATABASE ci_check"
           sql ci_check "CREATE TABLE t (v text); INSERT INTO t VALUES ('before')"
           # a file in an app volume, too
-          docker run --rm -v maktab_vikunja-files:/v alpine sh -c 'echo before > /v/ci-check.txt'
+          docker run --rm -v maktab_vikunja-files:/v alpine:3.24.4 sh -c 'echo before > /v/ci-check.txt'
           ./scripts/backup.sh backups/ci
           test -s backups/ci/postgres.sql.gz && test -s backups/ci/secrets.tar.gz
+          (cd backups/ci && sha256sum -c --quiet SHA256SUMS)
+          grep -qx "suite_commit=$(git rev-parse HEAD)" backups/ci/MANIFEST
           # change both, then restore: the backup's values must come back
           sql ci_check "UPDATE t SET v = 'after'"
-          docker run --rm -v maktab_vikunja-files:/v alpine sh -c 'echo after > /v/ci-check.txt'
+          docker run --rm -v maktab_vikunja-files:/v alpine:3.24.4 sh -c 'echo after > /v/ci-check.txt'
           MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/ci
           [ "$(sql ci_check 'SELECT v FROM t')" = before ]
-          [ "$(docker run --rm -v maktab_vikunja-files:/v alpine cat /v/ci-check.txt)" = before ]
+          [ "$(docker run --rm -v maktab_vikunja-files:/v alpine:3.24.4 cat /v/ci-check.txt)" = before ]
           echo "database row and volume file restored"
           code=000
           for _ in $(seq 1 60); do code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve auth.maktab.localhost:443:127.0.0.1 https://auth.maktab.localhost/-/health/live/ || true); [ "$code" = 200 ] && break; sleep 5; done
           echo "auth after restore -> $code"; [ "$code" = 200 ]
+      - name: An update refuses to run without a backup
+        run: |
+          docker compose stop postgres
+          out="$(bash install.sh --local --yes 2>&1 || true)"
+          docker compose start postgres
+          echo "$out" | tail -n 3
+          echo "$out" | grep -q "no backup can be taken"
       - name: Logs on failure
         if: failure()
         run: docker compose ps -a && docker compose logs --tail 80

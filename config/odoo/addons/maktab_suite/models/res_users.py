@@ -23,9 +23,7 @@ class ResUsers(models.Model):
         user = self.sudo().search([("oauth_uid", "=", oauth_uid), ("oauth_provider_id", "=", provider)])
         email = (validation.get("email") or "").strip().lower()
         if not user and email:
-            user = self.sudo().search(
-                ["|", ("login", "=ilike", email), ("email", "=ilike", email)], limit=1
-            )
+            user = self._maktab_match_by_email(email)
         values = {
             "oauth_provider_id": provider,
             "oauth_uid": oauth_uid,
@@ -52,6 +50,38 @@ class ResUsers(models.Model):
         )
         _logger.info("Maktab: created employee %s on first sign-in", email)
         return user.login
+
+    @api.model
+    def _maktab_match_by_email(self, email):
+        """An existing user whose login or e-mail is exactly this address (any case).
+
+        `=ilike` alone would treat `_` and `%` as wildcards, so candidates are checked
+        again in Python. Administrators are never linked automatically: a suite account
+        that happens to carry an admin's address must not inherit their rights. The one
+        exception is the first administrator, whose address the installer set
+        (ADMIN_EMAIL) on purpose.
+        """
+        candidates = self.sudo().with_context(active_test=False).search(
+            ["|", ("login", "=ilike", email), ("email", "=ilike", email)]
+        )
+        exact = candidates.filtered(
+            lambda u: (u.login or "").strip().lower() == email
+            or (u.email or "").strip().lower() == email
+        )
+        if not exact:
+            return exact
+        # Two users with the same address, an archived user, or one already tied to a
+        # different suite account: refuse rather than guess.
+        if len(exact) > 1 or not exact.active or exact.oauth_uid:
+            _logger.warning("Maktab: refused an ambiguous or archived match for %s", email)
+            raise AccessDenied()
+        admin = self.env.ref("base.user_admin", raise_if_not_found=False)
+        configured = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+        if exact.has_group("base.group_system") or exact._is_superuser():
+            if not (admin and exact == admin and configured and configured == email):
+                _logger.warning("Maktab: refused to link a suite account to administrator %s", exact.login)
+                raise AccessDenied()
+        return exact
 
     @api.model
     def _maktab_setup(self):
