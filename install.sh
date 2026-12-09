@@ -305,7 +305,8 @@ if [ "$UPDATE" = 0 ]; then
   ./scripts/init-env.sh >/dev/null
   for k in AUTHENTIK_BOOTSTRAP_PASSWORD NEXTCLOUD_ADMIN_PASSWORD STALWART_ADMIN_PASSWORD \
            FORGEJO_ADMIN_PASSWORD LIMESURVEY_ADMIN_PASSWORD COLLABORA_ADMIN_PASSWORD \
-           ODOO_ADMIN_PASSWORD; do
+           ODOO_ADMIN_PASSWORD DOCUSEAL_ADMIN_PASSWORD WIKIJS_ADMIN_PASSWORD \
+           CHATWOOT_ADMIN_PASSWORD; do
     set_env "$k" "$PASSWORD"
   done
   set_env ACME_EMAIL "$EMAIL"
@@ -385,6 +386,8 @@ for _ in 1 2 3 4 5 6; do
   fi
   sleep 10
 done
+# Give the first admin a Maktab name (only while it still has Authentik's default name).
+docker compose exec -T authentik-worker ak shell -c "from authentik.core.models import User; User.objects.filter(username='akadmin', name='authentik Default Admin').update(name='مدير مكتب')" >/dev/null 2>&1 || true
 bad=$(docker compose ps --format '{{.Service}} {{.Health}} {{.State}}' | awk '$2=="unhealthy" || $3=="restarting"{print $1}' | tr '\n' ' ')
 [ -n "$bad" ] && warn "Still starting or having trouble: $bad (check with: docker compose logs <name>)"
 
@@ -416,13 +419,16 @@ if [ ! -f "$CRED" ]; then
 Maktab Suite: $DOMAIN
 Portal:          https://$DOMAIN
 Sign in (SSO):   https://auth.$DOMAIN   user: akadmin   password: $PASSWORD
-One sign-in opens Drive, Chat, Tasks, Design, Code and Business (Odoo).
+One sign-in opens Drive, Chat, Tasks, Wiki, Design, Code and Business (Odoo).
 The same password is set for these app admin accounts (local sign-in, rarely needed):
   Drive (Nextcloud)  https://cloud.$DOMAIN/login?direct=1     user: admin
   Business (Odoo)    https://erp.$DOMAIN/web/login?local=1    user: $(envget ADMIN_EMAIL)
   Code (Forgejo)     https://git.$DOMAIN/user/login?local=1   user: forgejo-admin
   Mail admin         https://mailadmin.$DOMAIN   user: admin
   Surveys            https://survey.$DOMAIN/admin user: admin
+  Wiki               https://wiki.$DOMAIN/login?all=1  user: $(envget ADMIN_EMAIL)
+  Sign (DocuSeal)    https://sign.$DOMAIN       user: $(envget ADMIN_EMAIL)
+  Help Desk          https://helpdesk.$DOMAIN   user: $(envget ADMIN_EMAIL)
 Change the akadmin password after the first sign-in (Settings > Password).
 EOF
   umask 022

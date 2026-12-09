@@ -106,15 +106,21 @@ you chose. It is also saved in `credentials.txt` in the install folder.
 | `https://mailadmin.DOMAIN`                                            | `admin`                                                                                                 | `STALWART_ADMIN_PASSWORD`, then finish the setup wizard (IMAP/SMTP open after it) |
 | `https://git.DOMAIN/user/login?local=1` (everyone else: SSO)          | `forgejo-admin`                                                                                         | `FORGEJO_ADMIN_PASSWORD`                                                          |
 | `https://survey.DOMAIN/admin`                                         | `admin`                                                                                                 | `LIMESURVEY_ADMIN_PASSWORD`                                                       |
-| Wiki, Sign, Help Desk, AI                                             | the first account you create becomes admin                                                              | —                                                                                 |
+| `https://wiki.DOMAIN/login?all=1` (everyone else: one-click SSO)      | `ADMIN_EMAIL`                                                                                           | `WIKIJS_ADMIN_PASSWORD`                                                           |
+| `https://sign.DOMAIN`                                                 | `ADMIN_EMAIL`                                                                                           | `DOCUSEAL_ADMIN_PASSWORD`                                                         |
+| `https://helpdesk.DOMAIN`                                             | `ADMIN_EMAIL`                                                                                           | `CHATWOOT_ADMIN_PASSWORD`                                                         |
+| AI                                                                    | the first account you create becomes admin                                                              | —                                                                                 |
 
 Create users once in Authentik (**Admin → Directory → Users**). They can then use
-everything behind the gateway, and Drive, Chat, Tasks, Design, Code and Business
-sign them in with that account. Business (Odoo) and Code match an existing account
-by e-mail, so keep Authentik's default that users cannot change their own e-mail.
+everything behind the gateway, and Drive, Chat, Tasks, Wiki, Design, Code and
+Business sign them in with that account. Business (Odoo), Wiki and Code match an
+existing account by e-mail, so keep Authentik's default that users cannot change
+their own e-mail. The Wiki is private: only signed-in suite members can read it.
 
-Still separate sign-ins (no single sign-on in their free editions): Mail (your
-mailbox password), Wiki, Sign, Help Desk, Surveys and the AI assistant.
+Sign, Help Desk and Wiki are set up for you on the first start (no setup forms),
+with your admin e-mail and password. Still separate sign-ins (no single sign-on in
+their free editions): Mail (your mailbox password), Sign, Help Desk, Surveys and
+the AI assistant.
 
 ### Try it on a laptop
 
@@ -143,11 +149,11 @@ from inside Docker under `*.localhost`:
 
 ## How sign-in works
 
-| Mode                                         | Apps                                                                                                                | What the user sees                                                                                                                                     |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI                                                                  | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login. |
-| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud) · Chat (Matrix) · Tasks (Vikunja) · Design (Penpot) · Code (Forgejo) | A sign-in button named after the suite. Nextcloud's desktop and mobile sync apps keep working.                                                         |
-| **App's own accounts**                       | Wiki, Sign, Survey, ERP, Help Desk, Webmail                                                                         | Each app has its own login. Wiki.js and Odoo can use OIDC: add a provider in Authentik, then connect it in the app's admin settings.                   |
+| Mode                                         | Apps                                                                                                                                                   | What the user sees                                                                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **SSO gateway** (Authentik forward-auth)     | PDF, Records, Diagrams, Whiteboard, Mail admin, AI                                                                                                     | Signs in once at `auth.DOMAIN`, then every gateway app opens directly. Records (Grist) also receives the user's identity, so it needs no second login. |
+| **SSO via OpenID Connect** (auto-configured) | Drive / Calendar / Contacts / Docs (Nextcloud) · Chat (Matrix) · Tasks (Vikunja) · Wiki (Wiki.js) · Design (Penpot) · Code (Forgejo) · Business (Odoo) | Opens straight on the Maktab sign-in page (once signed in, no second login). Nextcloud's desktop and mobile sync apps keep working.                    |
+| **App's own accounts**                       | Sign, Survey, Help Desk, Webmail                                                                                                                       | Each app has its own login (set up for you; see the table above).                                                                                      |
 
 OIDC sign-in needs a real domain: the apps fetch `https://auth.DOMAIN` from inside
 their containers, which cannot work with `*.localhost`.

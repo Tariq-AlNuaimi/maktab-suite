@@ -21,14 +21,5 @@ occ config:app:set richdocuments wopi_url --value="http://collabora:9980"
 occ config:app:set richdocuments public_wopi_url --value="https://office.${MAKTAB_DOMAIN}"
 occ richdocuments:activate-config || true
 
-# Single sign-on through Authentik (the client is created by the Authentik blueprint).
-occ config:app:set user_oidc allow_multiple_user_backends --value=0
-occ user_oidc:provider Authentik \
-  --clientid=nextcloud \
-  --clientsecret="${NEXTCLOUD_OIDC_CLIENT_SECRET}" \
-  --discoveryuri="https://auth.${MAKTAB_DOMAIN}/application/o/nextcloud/.well-known/openid-configuration" \
-  --unique-uid=0 \
-  --mapping-uid=preferred_username \
-  --mapping-display-name=name \
-  --mapping-email=email || echo "warn: OIDC provider not configured"
+# Single sign-on is set up by before-starting.sh, which runs right after this.
 exit 0

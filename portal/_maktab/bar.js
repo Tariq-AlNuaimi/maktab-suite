@@ -8,6 +8,12 @@
   }
   document.documentElement.appendChild(bar);
 
+  // The language chosen on the Maktab home page (a cookie shared by all the apps).
+  if (/(?:^|;\s*)maktab_lang=en(?:;|$)/.test(document.cookie)) {
+    bar.lang = "en";
+    bar.dir = "ltr";
+  }
+
   const menus = [...bar.querySelectorAll("details.mk-menu")];
   const closeAll = (except) =>
     menus.forEach((m) => m !== except && m.removeAttribute("open"));

@@ -9,3 +9,5 @@ interfaceConfig.DEFAULT_LOGO_URL = "/_maktab/mark.svg";
 interfaceConfig.DEFAULT_WELCOME_PAGE_LOGO_URL = "/_maktab/mark.svg";
 interfaceConfig.MOBILE_APP_PROMO = false;
 interfaceConfig.DEFAULT_BACKGROUND = "#0b3a26";
+interfaceConfig.DISPLAY_WELCOME_FOOTER = false;
+interfaceConfig.SHOW_POWERED_BY = false;

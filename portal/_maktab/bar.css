@@ -53,7 +53,6 @@ html:has(> body > #maktab-bar) {
     Tahoma,
     system-ui,
     sans-serif;
-  direction: inherit;
   -webkit-font-smoothing: antialiased;
 }
 #maktab-bar *,
@@ -61,20 +60,20 @@ html:has(> body > #maktab-bar) {
 #maktab-bar *::after {
   box-sizing: border-box;
 }
-html[dir="rtl"] #maktab-bar,
-html:lang(ar) #maktab-bar {
+/* Arabic first, on every app: the bar does not follow the app's own language.
+   English when the person chose it on the Maktab home page (bar.js reads that). */
+#maktab-bar {
   direction: rtl;
 }
-
-/* Arabic and English labels: the page language decides which one shows. */
-#maktab-bar .mk-en {
+#maktab-bar[lang="en"] {
+  direction: ltr;
+}
+#maktab-bar .mk-en,
+#maktab-bar[lang="en"] .mk-ar {
   display: none;
 }
-html:not(:lang(ar)) #maktab-bar .mk-en {
+#maktab-bar[lang="en"] .mk-en {
   display: inline;
-}
-html:not(:lang(ar)) #maktab-bar .mk-ar {
-  display: none;
 }
 #maktab-bar .mk-sr {
   position: absolute;

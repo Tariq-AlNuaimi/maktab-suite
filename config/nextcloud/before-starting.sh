@@ -8,6 +8,16 @@ occ() { php /var/www/html/occ "$@"; }
 # Sign-in goes straight to the Maktab sign-in page (no extra "Log in with" button).
 # The local admin can still sign in at https://cloud.DOMAIN/login?direct=1
 occ config:app:set user_oidc allow_multiple_user_backends --value=0 || true
+# Creates the Maktab sign-in, or corrects it on servers installed with an older address.
+# (The client is created by the Authentik blueprint; the application's slug is "drive".)
+occ user_oidc:provider Authentik \
+  --clientid=nextcloud \
+  --clientsecret="${NEXTCLOUD_OIDC_CLIENT_SECRET}" \
+  --discoveryuri="https://auth.${MAKTAB_DOMAIN}/application/o/drive/.well-known/openid-configuration" \
+  --unique-uid=0 \
+  --mapping-uid=preferred_username \
+  --mapping-display-name=name \
+  --mapping-email=email >/dev/null || echo "warn: Maktab sign-in not configured"
 
 # Maktab look: name, colours, logo, and links back to the portal.
 occ app:enable theming >/dev/null 2>&1 || true

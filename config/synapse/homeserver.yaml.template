@@ -54,3 +54,9 @@ oidc_providers:
         localpart_template: "{{ user.preferred_username }}"
         display_name_template: "{{ user.name }}"
         email_template: "{{ user.email }}"
+
+# The suite's own chat app is trusted: sign-in goes straight back to it, without
+# Matrix's extra "Continue to your account" page.
+sso:
+  client_whitelist:
+    - "https://chat.${DOMAIN}/"

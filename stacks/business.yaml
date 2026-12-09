@@ -95,7 +95,11 @@ services:
         condition: service_completed_successfully
       valkey:
         condition: service_healthy
-    environment: *chatwoot-env
+    environment:
+      <<: *chatwoot-env
+      # first admin, created on first start (config/chatwoot/maktab-brand.rb)
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      CHATWOOT_ADMIN_PASSWORD: ${CHATWOOT_ADMIN_PASSWORD:-}
     entrypoint: docker/entrypoints/rails.sh
     command:
       [

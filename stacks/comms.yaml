@@ -95,6 +95,7 @@ services:
     volumes:
       - jitsi-web:/config
       - ./config/jitsi/custom-interface_config.js:/config/custom-interface_config.js:ro
+      - ./config/jitsi/maktab-titles.sh:/etc/cont-init.d/20-maktab-titles:ro
       - ./config/jitsi/custom-config.js:/config/custom-config.js:ro
     labels:
       - traefik.enable=true
@@ -214,6 +215,7 @@ services:
       SECRET_KEY_BASE: ${DOCUSEAL_SECRET_KEY_BASE}
     volumes:
       - docuseal:/data
+      - ./config/docuseal/maktab.rb:/app/config/initializers/maktab.rb:ro
     labels:
       - traefik.enable=true
       - traefik.http.routers.sign.rule=Host(`sign.${DOMAIN}`)
@@ -223,6 +225,30 @@ services:
       - traefik.http.routers.sign.middlewares=bar-sign
       - traefik.http.routers.sign.entrypoints=websecure
       - traefik.http.services.sign.loadbalancer.server.port=3000
+
+  # One-time: creates the organisation and first admin, so DocuSeal's own
+  # "Initial Setup" form is never shown. Safe to re-run.
+  docuseal-setup:
+    image: ${DOCUSEAL_IMAGE}
+    restart: "no"
+    profiles: [comms, all]
+    depends_on:
+      docuseal:
+        condition: service_started
+    environment:
+      HOST: sign.${DOMAIN}
+      DATABASE_URL: ${DOCUSEAL_DB_URL}
+      SECRET_KEY_BASE: ${DOCUSEAL_SECRET_KEY_BASE}
+      MAKTAB_DOMAIN: ${DOMAIN}
+      SUITE_NAME: ${SUITE_NAME}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      DOCUSEAL_ADMIN_PASSWORD: ${DOCUSEAL_ADMIN_PASSWORD:-}
+      TZ: ${TZ}
+    volumes:
+      - docuseal:/data
+      - ./config/docuseal/setup.rb:/maktab/setup.rb:ro
+    working_dir: /app
+    command: ["bin/rails", "runner", "/maktab/setup.rb"]
 
 volumes:
   stalwart:

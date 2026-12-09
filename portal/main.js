@@ -170,6 +170,14 @@
     });
     document.title = window.BRAND.name[state.lang];
     document.getElementById("lang-toggle").textContent = t.other;
+    // Shared with every app, so the Maktab bar speaks the same language there.
+    document.cookie =
+      "maktab_lang=" +
+      state.lang +
+      "; Domain=" +
+      host +
+      "; Path=/; Max-Age=31536000; SameSite=Lax" +
+      (location.protocol === "https:" ? "; Secure" : "");
     renderTabs();
     renderGrid();
   }
