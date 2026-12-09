@@ -1,0 +1,37 @@
+name: release
+
+# Pushing a vX.Y.Z tag publishes a GitHub release, but only for a commit whose
+# checks all passed; the notes are that version's section of CHANGELOG.md.
+# Servers install a release only if its commit passed CI (install.sh, "versions").
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+  checks: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tagged commit passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name != "publish")]')"
+          echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion)"'
+          [ "$(echo "$runs" | jq 'length')" -gt 0 ]
+          [ "$(echo "$runs" | jq '[.[] | select(.status != "completed" or (.conclusion | IN("success","skipped","neutral") | not))] | length')" = 0 ]
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            /^## \[/ { on = index($0, "[" v "]") > 0; next }
+            on { print }' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag

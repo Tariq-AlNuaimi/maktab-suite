@@ -7,6 +7,14 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
+### Added
+
+- Release channel: `MAKTAB_CHANNEL=stable` (the default) installs and updates to the
+  newest release tag only if every CI check passed on it (and, once a signers list
+  ships in `.github/release-signers`, only if the tag is signed by a key in it); `main` follows the branch; `hold` freezes the code (set
+  automatically after a rolled-back update). Tag pushes publish a GitHub release only
+  for commits that passed CI.
+
 ### Security
 
 - Suite accounts can no longer take over an app's own local account: Drive does

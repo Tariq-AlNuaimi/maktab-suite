@@ -38,6 +38,45 @@ die()  { printf '%s  ✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 
 usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 
+# ---------- versions ----------
+# Servers follow the latest release (a vX.Y.Z tag) unless MAKTAB_CHANNEL says
+# otherwise: stable (default), main (every commit; for testing), hold (never move).
+# A release is only installed if its commit passed CI on GitHub, and, once the
+# repository lists release signers (.github/release-signers), only if its tag is
+# signed by one of them, checked against the list the server already has.
+latest_tag() { # in a git checkout with tags fetched
+  git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true
+}
+github_repo() { printf '%s' "$REPO_URL" | sed -n 's#^https://github.com/\([^/]*/[^/.]*\)\(\.git\)\{0,1\}$#\1#p'; }
+ci_passed() { # <commit>: every CI check on GitHub finished successfully
+  local repo json conclusions
+  repo="$(github_repo)"; [ -n "$repo" ] || return 0   # not on GitHub: nothing to ask
+  json="$(curl -fsS -m 20 -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$repo/commits/$1/check-runs?per_page=100")" || return 1
+  conclusions="$(printf '%s' "$json" | grep -o '"conclusion": *"[a-z_]*"' | sed 's/.*"\([a-z_]*\)"$/\1/' | sort -u)"
+  printf '%s' "$json" | grep -qE '"status": *"(queued|in_progress|pending|waiting|requested)"' && return 1
+  [ -n "$conclusions" ] && ! printf '%s\n' "$conclusions" | grep -qvE '^(success|skipped|neutral)$'
+}
+signature_ok() { # <tag> <allowed-signers file, or "">
+  [ -n "$2" ] || return 0
+  git -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$2" verify-tag "$1" >/dev/null 2>&1
+}
+use_release() { # <dir> <channel> <signers file>: check out the release to run
+  local tag sha
+  case "$2" in hold) return 0 ;; main) git -C "$1" checkout -q main && git -C "$1" pull -q --ff-only; return ;; esac
+  git -C "$1" fetch -q --tags --force origin
+  tag="$(cd "$1" && latest_tag)"
+  if [ -z "$tag" ]; then
+    warn "No release has been published yet; following the main branch."
+    git -C "$1" checkout -q main && git -C "$1" pull -q --ff-only; return
+  fi
+  sha="$(git -C "$1" rev-parse "$tag^{commit}")"
+  ci_passed "$sha" || die "Release $tag has not passed CI on GitHub (or GitHub could not be asked); nothing was changed. Try again later."
+  (cd "$1" && signature_ok "$tag" "$3") || die "Release $tag is not signed by a release signer known to this server; nothing was changed."
+  git -C "$1" -c advice.detachedHead=false checkout -q "$tag"
+  ok "Version $tag"
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN="${2:-}"; shift 2 ;;
@@ -102,7 +141,7 @@ if [ -z "$SELF_DIR" ] || [ ! -f "$SELF_DIR/compose.yaml" ]; then
     # then fetches the new version (so it knows which version to roll back to).
     ok "Found the existing install"
   else
-    git clone -q --depth 1 -b "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
+    git clone -q -b "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
     ok "Code ready"
   fi
   exec bash "$INSTALL_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
@@ -113,6 +152,18 @@ INSTALL_DIR="$SELF_DIR"
 envget() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n 1 || true; }
 UPDATE=0
 [ -f .env ] && UPDATE=1
+
+# A first install runs the latest release, also from a plain clone (cloud-init),
+# unless a branch or tag was asked for (MAKTAB_BRANCH) or MAKTAB_CHANNEL is main
+# or hold (CI uses hold to test the commit it checked out).
+if [ "$UPDATE" = 0 ] && [ -d .git ] && [ -z "${MAKTAB_UPDATED:-}" ] && [ -z "${MAKTAB_BRANCH:-}" ] \
+  && [ "${MAKTAB_CHANNEL:-stable}" = stable ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+  before="$(git rev-parse HEAD)"
+  use_release "$SELF_DIR" stable ""
+  if [ "$(git rev-parse HEAD)" != "$before" ]; then
+    MAKTAB_UPDATED=1 exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
+  fi
+fi
 
 # An update fetches the new version FIRST and re-runs its own installer, so new
 # settings, secrets and fixes from that version apply to that version's code.
@@ -132,12 +183,21 @@ if [ "$UPDATE" = 1 ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
     rm -f "$log"
   fi
   prev="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  channel="$(envget MAKTAB_CHANNEL)"; channel="${channel:-stable}"
   if [ ! -d .git ]; then
     warn "This folder is not a git checkout, so the new version cannot be fetched; re-applying this one."
-  elif ! git symbolic-ref -q HEAD >/dev/null; then
-    warn "This folder is held at a fixed version ($(git describe --tags --always 2>/dev/null)), e.g. after a rollback; re-applying it. To take updates again: git checkout main, then run this again."
-  elif git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"
-  else warn "Could not update the code automatically (local changes? see: git status); re-applying this version."; fi
+  elif [ "$channel" = hold ]; then
+    warn "MAKTAB_CHANNEL=hold: staying on $(git describe --tags --always 2>/dev/null); re-applying it."
+  elif [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+    warn "This folder has local changes (see: git status), so the new version is not fetched; re-applying this one."
+  else
+    # the release signers this server already trusts (never the new version's list)
+    signers=""
+    if [ -f .github/release-signers ]; then signers="$(mktemp)"; cp .github/release-signers "$signers"; fi
+    use_release "$SELF_DIR" "$channel" "$signers"
+    [ -n "$signers" ] && rm -f "$signers"
+    if [ "$(git rev-parse HEAD)" = "$prev" ]; then ok "Already the latest version"; else ok "Code updated to $(git describe --tags --always)"; fi
+  fi
   MAKTAB_UPDATED=1 MAKTAB_PREV_REF="$prev" MAKTAB_PRE_BACKUP="$pre_backup" \
     exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
 fi
@@ -146,6 +206,7 @@ rollback_hint() {
   if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] && [ "$MAKTAB_PREV_REF" != unknown ]; then
     echo "  To go back to the version before this update:" >&2
     echo "    cd $SELF_DIR && git checkout $MAKTAB_PREV_REF && sudo ./scripts/restore.sh --with-settings $MAKTAB_PRE_BACKUP" >&2
+    echo "  then set MAKTAB_CHANNEL=hold in .env so the next run does not update again." >&2
   fi
 }
 if [ -n "${MAKTAB_UPDATED:-}" ]; then
@@ -491,8 +552,11 @@ elif [ -n "${MAKTAB_UPDATED:-}" ] && [ -n "${MAKTAB_PRE_BACKUP:-}" ]; then
     step "Rolling back to the version before the update"
     git checkout -q "$MAKTAB_PREV_REF"
     MAKTAB_RESTORE_YES=1 ./scripts/restore.sh --with-settings "$MAKTAB_PRE_BACKUP"
+    # stay on this version until told otherwise
+    if grep -q '^MAKTAB_CHANNEL=' .env; then sed -i 's/^MAKTAB_CHANNEL=.*/MAKTAB_CHANNEL=hold/' .env
+    else echo 'MAKTAB_CHANNEL=hold' >> .env; fi
     trap - EXIT
-    die "Rolled back to $(git rev-parse --short HEAD) with the backup taken before the update. To take updates again later: git checkout main, then run this again."
+    die "Rolled back to $(git describe --tags --always) with the backup taken before the update, and set MAKTAB_CHANNEL=hold in .env. When a fixed release is out, set it back to stable and run this again."
   fi
   die "Update finished with unhealthy apps: $bad"
 else
@@ -589,4 +653,5 @@ if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] \
   && [ "$MAKTAB_PREV_REF" != "$(git rev-parse HEAD 2>/dev/null)" ]; then
   echo "  Something wrong after this update? Roll back to the version before it:"
   echo "    cd $INSTALL_DIR && git checkout $MAKTAB_PREV_REF && ${SUDO}./scripts/restore.sh --with-settings $MAKTAB_PRE_BACKUP"
+  echo "  and set MAKTAB_CHANNEL=hold in .env until a fixed release is out."
 fi

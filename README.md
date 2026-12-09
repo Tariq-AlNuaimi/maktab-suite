@@ -192,6 +192,17 @@ sudo bash install.sh                    # update: backup, new version, restart
 into `backups/before-update-<date>` first (and stops if the backup fails, or if the
 suite is not running so no backup can be taken), fetches the new version, then runs **that
 version's** installer, so new settings and secrets are added before anything starts.
+
+Which version is "new" depends on `MAKTAB_CHANNEL` in `.env`:
+
+| Channel            | What an update installs                                                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stable` (default) | The newest release tag (`vX.Y.Z`), and only if every CI check passed on that commit and, once the suite ships a signers list (`.github/release-signers`), signed by a key in it. |
+| `main`             | The latest commit on `main` (for testing; may be broken).                                                                                                                        |
+| `hold`             | Nothing: the code stays where it is (set automatically after a rolled-back update).                                                                                              |
+
+Until the first release is published, `stable` follows `main` and says so. A local change
+to the suite's files stops an update until you commit or undo it.
 Every image is pinned to an exact release tag in `.env` (`*_IMAGE`, `*_TAG`;
 Excalidraw, which publishes no releases, is pinned by digest). An update moves only the versions you left at the default; a
 version you changed yourself is kept and reported. Nextcloud and Odoo must move one
@@ -327,12 +338,10 @@ checked by hand on a test server before releases, not in CI.
 What that means for you:
 
 - Try it on a spare server first, and test a restore before you rely on it.
-- No release has been tagged yet, so the installer follows `main`. CI runs on every
-  push to `main`, but an early commit failed it and the first ones predate it. Once
-  releases appear on the
-  [Releases page](https://github.com/Tariq-AlNuaimi/maktab-suite/releases), you can
-  pin one to choose when to update: `sudo MAKTAB_BRANCH=<tag> bash install.sh` on a
-  new server, or `git fetch --tags && git checkout <tag>`, then `sudo bash install.sh`.
+- Servers install **signed releases that passed CI** by default (`MAKTAB_CHANNEL=stable`,
+  see [Updates](#updates)); until the first release is published they follow `main`.
+  How releases are cut and signed: [.github/RELEASING.md](.github/RELEASING.md).
+  To stop updates entirely, set `MAKTAB_CHANNEL=hold`.
 - An update always takes a backup first and tells you how to roll back
   ([Rolling back an update](#rolling-back-an-update)).
 - The apps themselves (Nextcloud, Odoo, Matrix and others) are mature and

@@ -83,7 +83,8 @@ jobs:
           echo "$out" | grep -q "still the example"
           test ! -e .env
       - name: Install (productivity bundle on maktab.localhost)
-        run: bash install.sh --local --yes --bundles productivity
+        # hold: test this commit, not the latest release
+        run: MAKTAB_CHANNEL=hold bash install.sh --local --yes --bundles productivity
       - name: Every app answers
         run: |
           probe() { curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
