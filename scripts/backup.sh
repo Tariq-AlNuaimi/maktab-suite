@@ -36,7 +36,8 @@ for vol in $(docker volume ls --format '{{.Name}}' | grep '^maktab_' | grep -v '
   paused="$(docker ps -q --filter "volume=$vol" | tr '\n' ' ')"
   # shellcheck disable=SC2086
   if [ -n "$paused" ]; then docker pause $paused >/dev/null; fi
-  docker run --rm -v "$vol":/v:ro -v "$DEST":/out alpine tar czf "/out/$vol.tar.gz" -C /v .
+  # streamed out, so the file belongs to whoever runs the backup, with umask 077
+  docker run --rm -v "$vol":/v:ro alpine tar czf - -C /v . > "$DEST/$vol.tar.gz"
   resume
   echo "   $vol"
 done
@@ -48,7 +49,6 @@ if [ -f credentials.txt ]; then files="$files credentials.txt"; fi
 # shellcheck disable=SC2086
 tar czf "$DEST/secrets.tar.gz" $files
 
-chmod 600 "$DEST"/*
 (cd "$DEST" && sha256sum ./*.gz > SHA256SUMS)
 echo "Backup written to $DEST"
 

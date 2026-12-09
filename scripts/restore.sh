@@ -42,8 +42,8 @@ echo "-> volumes"
 for f in "$SRC"/maktab_*.tar.gz; do
   [ -e "$f" ] || continue
   vol="$(basename "$f" .tar.gz)"
-  docker run --rm -v "$vol":/v -v "$SRC":/in:ro alpine \
-    sh -c 'find /v -mindepth 1 -delete && tar xzf "/in/$1.tar.gz" -C /v' _ "$vol"
+  docker run --rm -i -v "$vol":/v alpine \
+    sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v' < "$f"
   echo "   $vol"
 done
 

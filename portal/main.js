@@ -217,9 +217,12 @@
       body.appendChild(meta);
       card.appendChild(icon);
       card.appendChild(body);
-      card.appendChild(
-        el("span", "card-cta", a.href && !a.web ? t.download : t.open),
-      );
+      // a tile that is not a link (project website) gets no "Open" label
+      if (link) {
+        card.appendChild(
+          el("span", "card-cta", a.href && !a.web ? t.download : t.open),
+        );
+      }
       li.appendChild(card);
       grid.appendChild(li);
     });
