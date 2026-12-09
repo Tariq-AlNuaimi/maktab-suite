@@ -145,6 +145,18 @@ a {
 .btn.primary:hover {
   filter: brightness(1.08);
 }
+/* signed in: the Sign in button shows the person's name, quieter */
+.btn.primary.signed-in {
+  background: transparent;
+  color: var(--hero-ink);
+  border-color: currentColor;
+}
+.btn.primary.signed-in::before {
+  content: "●";
+  color: #4ade80;
+  margin-inline-end: 8px;
+  font-size: 0.7em;
+}
 .btn.ghost {
   background: transparent;
   color: var(--hero-ink);

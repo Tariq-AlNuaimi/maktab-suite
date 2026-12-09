@@ -93,7 +93,7 @@ def main() -> None:
 </div><a class="mk-all" href="https://{{{{DOMAIN}}}}/#apps">{label("كل التطبيقات", "All apps")}</a></div></details>
 <details class="mk-menu mk-user"><summary title="حسابي · My account">{icon("user")}<span class="mk-sr">{label("حسابي", "My account")}</span></summary>
 <div class="mk-panel mk-list">
-<a href="https://auth.{{{{DOMAIN}}}}/if/user/#/settings">{label("الحساب وكلمة المرور", "Account and password")}</a>
+<a href="https://auth.{{{{DOMAIN}}}}/if/user/?settings#/settings">{label("الحساب وكلمة المرور", "Account and password")}</a>
 <a href="https://{{{{DOMAIN}}}}/">{label("الصفحة الرئيسية", "Home")}</a>
 <a href="https://auth.{{{{DOMAIN}}}}/if/flow/default-invalidation-flow/">{label("تسجيل الخروج", "Sign out")}</a>
 </div></details>

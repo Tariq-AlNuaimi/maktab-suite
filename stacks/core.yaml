@@ -140,7 +140,20 @@ services:
       - traefik.http.middlewares.bar-auth.plugin.maktabbar.domain=${DOMAIN}
       - traefik.http.middlewares.bar-auth.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.middlewares.bar-auth.plugin.maktabbar.skippaths=/if/flow/,/application/,/source/
-      - traefik.http.routers.auth.middlewares=bar-auth
+      # After sign-in, and whenever someone opens Authentik's own app list, show the
+      # Maktab home page instead (account settings still open: /if/user/?settings).
+      - traefik.http.middlewares.auth-home.redirectregex.regex=^https://auth\.([^/?]+)/if/user/?$$
+      - traefik.http.middlewares.auth-home.redirectregex.replacement=https://$${1}/
+      - traefik.http.routers.auth.middlewares=auth-home,bar-auth
+      # The Maktab home page asks "who is signed in?" (to show the name instead of a
+      # Sign in button). Only this one read-only address answers it, only to DOMAIN.
+      - traefik.http.routers.auth-me.rule=Host(`auth.${DOMAIN}`) && Path(`/api/v3/core/users/me/`)
+      - traefik.http.routers.auth-me.entrypoints=websecure
+      - traefik.http.routers.auth-me.service=auth
+      - traefik.http.routers.auth-me.middlewares=auth-me-cors
+      - traefik.http.middlewares.auth-me-cors.headers.accesscontrolalloworiginlist=https://${DOMAIN}
+      - traefik.http.middlewares.auth-me-cors.headers.accesscontrolallowcredentials=true
+      - traefik.http.middlewares.auth-me-cors.headers.accesscontrolallowmethods=GET
       - traefik.http.routers.auth.entrypoints=websecure
       - traefik.http.services.auth.loadbalancer.server.port=9000
       # Forward-auth: put `sso@docker` on any router to require SSO (defined below).

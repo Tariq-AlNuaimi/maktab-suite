@@ -71,10 +71,28 @@
   var count = document.getElementById("count");
   var q = document.getElementById("q");
 
-  document.getElementById("signin").href = authUrl;
+  var signin = document.getElementById("signin");
+  signin.href = authUrl;
+  // Signed in already? Show the person's name (it opens their account) instead.
+  if (window.fetch && location.protocol === "https:") {
+    fetch(authUrl + "api/v3/core/users/me/", { credentials: "include" })
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (me) {
+        if (!me || !me.user || !me.user.username) return;
+        signin.removeAttribute("data-i18n");
+        signin.textContent = me.user.name || me.user.username;
+        signin.href = authUrl + "if/user/?settings#/settings";
+        signin.classList.add("signed-in");
+      })
+      .catch(function () {
+        /* not signed in, or sign-in service unreachable: keep the button */
+      });
+  }
   if (window.BRAND.sourceUrl)
     document.getElementById("source-link").href = window.BRAND.sourceUrl;
-  document.getElementById("open-library").href = authUrl + "if/user/#/library";
+  document.getElementById("open-library").href = "#apps";
   // apps that run on your server (desktop downloads and web games are links)
   document.getElementById("stat-apps").textContent = String(
     window.APPS.filter(function (a) {
