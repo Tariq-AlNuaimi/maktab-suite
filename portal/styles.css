@@ -507,3 +507,62 @@ a {
     grid-column: 2;
   }
 }
+
+/* ---- install (project website mode only) */
+.install {
+  padding: 64px 0 72px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.install h2 {
+  margin: 0 0 8px;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+}
+.install-lead {
+  margin: 0 0 28px;
+  color: var(--muted);
+  max-width: 60ch;
+}
+.steps {
+  list-style: none;
+  margin: 0 0 28px;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.steps li {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  min-width: 0;
+}
+.steps h3 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+  color: var(--brand);
+}
+.steps p {
+  margin: 0;
+  color: var(--muted);
+}
+.steps pre {
+  margin: 12px 0 0;
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: #0d1411;
+  color: #ece6d8;
+  font:
+    0.8rem/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  text-align: left;
+}
+/* app tiles on the project website are descriptions, not links */
+.website div.card {
+  cursor: default;
+}
