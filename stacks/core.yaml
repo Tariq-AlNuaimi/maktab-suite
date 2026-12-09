@@ -45,12 +45,16 @@ services:
       - --api.dashboard=false
       - --log.level=WARN
       - --accesslog=false
+      # The Maktab bar, added to every app page (config/traefik/plugins-local)
+      - --experimental.localPlugins.maktabbar.moduleName=github.com/maktab-suite/maktabbar
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - letsencrypt:/letsencrypt
+      - ./config/traefik/plugins-local:/plugins-local:ro
+      - ./config/traefik/bar.html:/etc/maktab/bar.html:ro
 
   postgres:
     image: ${POSTGRES_IMAGE}
@@ -131,6 +135,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.auth.rule=Host(`auth.${DOMAIN}`)
+      - traefik.http.middlewares.bar-auth.plugin.maktabbar.app=auth
+      - traefik.http.middlewares.bar-auth.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-auth.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.middlewares.bar-auth.plugin.maktabbar.skippaths=/if/flow/,/application/,/source/
+      - traefik.http.routers.auth.middlewares=bar-auth
       - traefik.http.routers.auth.entrypoints=websecure
       - traefik.http.services.auth.loadbalancer.server.port=9000
       # Forward-auth: put `sso@docker` on any router to require SSO (defined below).
@@ -176,6 +185,12 @@ services:
       - traefik.http.routers.portal.rule=Host(`${DOMAIN}`) || Host(`www.${DOMAIN}`)
       - traefik.http.routers.portal.entrypoints=websecure
       - traefik.http.services.portal.loadbalancer.server.port=80
+      # Shared look (logo, background, the Maktab bar) on every host at /_maktab/, so
+      # each app loads it from its own origin and its security policy allows it.
+      - traefik.http.routers.maktab-assets.rule=HostRegexp(`^(.+\.)?${DOMAIN}$$`) && PathPrefix(`/_maktab/`)
+      - traefik.http.routers.maktab-assets.entrypoints=websecure
+      - traefik.http.routers.maktab-assets.priority=1000
+      - traefik.http.routers.maktab-assets.service=portal
 
 volumes:
   letsencrypt:

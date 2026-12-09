@@ -13,8 +13,12 @@ Collabora, Odoo, Jitsi, Matrix, Penpot and others) and adds the glue that makes
 them one product:
 
 - **One gateway.** Traefik with automatic Let's Encrypt HTTPS, one sub-domain per app.
-- **One login.** Authentik SSO. It is configured automatically from
-  `config/authentik/blueprints/maktab.yaml`.
+- **One login.** Authentik SSO with a Maktab-branded sign-in page. It is configured
+  automatically from `config/authentik/blueprints/maktab.yaml`. Drive, Chat, Tasks,
+  Design, Code and Business (Odoo) open straight from that sign-in, with no second login.
+- **One look.** The gateway adds the same Maktab bar to the top of every app: home, an
+  app switcher, your account and sign-out, in Arabic or English. Apps carry the Maktab
+  name, logo and colours where they allow it. See `config/traefik/` and `portal/_maktab/`.
 - **One database server.** A shared PostgreSQL. Each app gets its own role and
   database, created idempotently on every start.
 - **One portal.** A bilingual (Arabic/English, RTL) landing page and app directory in `portal/`.
@@ -94,18 +98,23 @@ The step-by-step manual route is in [docs/DEPLOY.md](docs/DEPLOY.md).
 If you used the installer, every password in this table is the admin password
 you chose. It is also saved in `credentials.txt` in the install folder.
 
-| Where                                                                | User                                                                                                            | Password                                                                          |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `https://auth.DOMAIN` (SSO, every app behind the gateway)            | `akadmin`                                                                                                       | `AUTHENTIK_BOOTSTRAP_PASSWORD` in `.env`                                          |
-| `https://cloud.DOMAIN` (also has a **Log in with Authentik** button) | `admin`                                                                                                         | `NEXTCLOUD_ADMIN_PASSWORD`                                                        |
-| `https://erp.DOMAIN`                                                 | create the first database in the web wizard; choose country **Oman** for the Omani chart of accounts and 5% VAT | —                                                                                 |
-| `https://mailadmin.DOMAIN`                                           | `admin`                                                                                                         | `STALWART_ADMIN_PASSWORD`, then finish the setup wizard (IMAP/SMTP open after it) |
-| `https://git.DOMAIN` (or the SSO button)                             | `forgejo-admin`                                                                                                 | `FORGEJO_ADMIN_PASSWORD`                                                          |
-| `https://survey.DOMAIN/admin`                                        | `admin`                                                                                                         | `LIMESURVEY_ADMIN_PASSWORD`                                                       |
-| Wiki, Sign, Help Desk, AI                                            | the first account you create becomes admin                                                                      | —                                                                                 |
+| Where                                                                 | User                                                                                                    | Password                                                                          |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `https://auth.DOMAIN` (SSO, every app behind the gateway)             | `akadmin`                                                                                               | `AUTHENTIK_BOOTSTRAP_PASSWORD` in `.env`                                          |
+| `https://cloud.DOMAIN/login?direct=1` (everyone else: one-click SSO)  | `admin`                                                                                                 | `NEXTCLOUD_ADMIN_PASSWORD`                                                        |
+| `https://erp.DOMAIN/web/login?local=1` (everyone else: one-click SSO) | `ADMIN_EMAIL`; then set your company and country **Oman** (Omani chart of accounts, 5% VAT) in Settings | `ODOO_ADMIN_PASSWORD`                                                             |
+| `https://mailadmin.DOMAIN`                                            | `admin`                                                                                                 | `STALWART_ADMIN_PASSWORD`, then finish the setup wizard (IMAP/SMTP open after it) |
+| `https://git.DOMAIN/user/login?local=1` (everyone else: SSO)          | `forgejo-admin`                                                                                         | `FORGEJO_ADMIN_PASSWORD`                                                          |
+| `https://survey.DOMAIN/admin`                                         | `admin`                                                                                                 | `LIMESURVEY_ADMIN_PASSWORD`                                                       |
+| Wiki, Sign, Help Desk, AI                                             | the first account you create becomes admin                                                              | —                                                                                 |
 
 Create users once in Authentik (**Admin → Directory → Users**). They can then use
-everything behind the gateway, and Drive via SSO.
+everything behind the gateway, and Drive, Chat, Tasks, Design, Code and Business
+sign them in with that account. Business (Odoo) and Code match an existing account
+by e-mail, so keep Authentik's default that users cannot change their own e-mail.
+
+Still separate sign-ins (no single sign-on in their free editions): Mail (your
+mailbox password), Wiki, Sign, Help Desk, Surveys and the AI assistant.
 
 ### Try it on a laptop
 

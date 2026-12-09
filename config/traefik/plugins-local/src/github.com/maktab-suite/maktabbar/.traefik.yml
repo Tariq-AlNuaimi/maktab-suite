@@ -1,0 +1,9 @@
+displayName: Maktab bar
+type: middleware
+import: github.com/maktab-suite/maktabbar
+summary: Adds the shared Maktab top bar to every app page.
+testData:
+  domain: example.om
+  app: cloud
+  bundles: office
+  templateFile: /etc/maktab/bar.html

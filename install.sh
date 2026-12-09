@@ -304,7 +304,8 @@ umask 077
 if [ "$UPDATE" = 0 ]; then
   ./scripts/init-env.sh >/dev/null
   for k in AUTHENTIK_BOOTSTRAP_PASSWORD NEXTCLOUD_ADMIN_PASSWORD STALWART_ADMIN_PASSWORD \
-           FORGEJO_ADMIN_PASSWORD LIMESURVEY_ADMIN_PASSWORD COLLABORA_ADMIN_PASSWORD; do
+           FORGEJO_ADMIN_PASSWORD LIMESURVEY_ADMIN_PASSWORD COLLABORA_ADMIN_PASSWORD \
+           ODOO_ADMIN_PASSWORD; do
     set_env "$k" "$PASSWORD"
   done
   set_env ACME_EMAIL "$EMAIL"
@@ -317,6 +318,11 @@ else
     k="${line%%=*}"
     grep -q "^$k=" .env && continue
     v="${line#*=}"; [ "$v" = "__GENERATE__" ] && v="$(gen)"
+    # a new app's admin gets the same admin password as the rest of the suite
+    case "$k" in *_ADMIN_PASSWORD)
+      main_pw="$(grep -m1 '^AUTHENTIK_BOOTSTRAP_PASSWORD=' .env | cut -d= -f2-)"
+      [ -n "$main_pw" ] && v="$main_pw" ;;
+    esac
     set_env "$k" "$v"; added=$((added + 1))
   done < .env.example
   [ "$added" -gt 0 ] && ok "Added $added new setting(s) from this version"
@@ -400,10 +406,12 @@ if [ ! -f "$CRED" ]; then
 Maktab Suite: $DOMAIN
 Portal:          https://$DOMAIN
 Sign in (SSO):   https://auth.$DOMAIN   user: akadmin   password: $PASSWORD
-The same password is set for these app admin accounts:
-  Drive (Nextcloud)  https://cloud.$DOMAIN       user: admin
+One sign-in opens Drive, Chat, Tasks, Design, Code and Business (Odoo).
+The same password is set for these app admin accounts (local sign-in, rarely needed):
+  Drive (Nextcloud)  https://cloud.$DOMAIN/login?direct=1     user: admin
+  Business (Odoo)    https://erp.$DOMAIN/web/login?local=1    user: $(envget ADMIN_EMAIL)
+  Code (Forgejo)     https://git.$DOMAIN/user/login?local=1   user: forgejo-admin
   Mail admin         https://mailadmin.$DOMAIN   user: admin
-  Code (Forgejo)     https://git.$DOMAIN         user: forgejo-admin
   Surveys            https://survey.$DOMAIN/admin user: admin
 Change the akadmin password after the first sign-in (Settings > Password).
 EOF
@@ -419,6 +427,6 @@ if [ "$NEW_CRED" = 1 ]; then
 fi
 [ "$LOCAL" = 1 ] && echo "  Your browser will warn about the certificate on this computer: accept it."
 SUDO="sudo "; [ "$LOCAL" = 1 ] && SUDO=""
-case ",$BUNDLES," in *,business,*|*,all,*) echo "  ERP:       open https://erp.$DOMAIN and create the company database (choose Oman)." ;; esac
+case ",$BUNDLES," in *,business,*|*,all,*) echo "  Business:  in https://erp.$DOMAIN, set your company and country (Oman) in Settings." ;; esac
 case ",$BUNDLES," in *,comms,*|*,all,*) echo "  Mail:      finish setup at https://mailadmin.$DOMAIN and add the DNS records it shows." ;; esac
 echo "  Update later by running this again: ${SUDO}bash $INSTALL_DIR/install.sh"

@@ -2,6 +2,7 @@
 # Creates:  1) one forward-auth gateway for every *.DOMAIN app
 #           2) OpenID Connect clients for Nextcloud, Matrix, Penpot, Vikunja and Forgejo
 #           3) a launcher tile per app in the Authentik user library
+#           4) the Maktab look: logo, colours, background and a one-screen sign-in
 version: 1
 metadata:
   name: Maktab Suite
@@ -23,6 +24,16 @@ entries:
     attrs:
       identifiers:
         path: system/providers-oauth2.yaml
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        path: default/flow-default-authentication-flow.yaml
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        path: default/default-brand.yaml
       required: true
 
   # ---- 1. Domain-wide forward auth (used by the `authentik@docker` middleware)
@@ -182,6 +193,29 @@ entries:
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+  # Odoo signs in with the implicit flow of its built-in "OAuth" module (set up by the
+  # maktab_suite Odoo module in config/odoo/addons). Public client: no secret.
+  - model: authentik_providers_oauth2.oauth2provider
+    id: odoo-oidc
+    identifiers:
+      name: "odoo"
+    attrs:
+      client_type: public
+      grant_types: [implicit]
+      client_id: odoo
+      authorization_flow:
+        !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      signing_key:
+        !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      sub_mode: user_username
+      redirect_uris:
+        - matching_mode: strict
+          url: !Format ["https://erp.%s/auth_oauth/signin", !Env DOMAIN]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
   # ---- 3. App launcher tiles
   - model: authentik_core.application
     identifiers:
@@ -321,6 +355,7 @@ entries:
       meta_description: "Odoo Community"
       meta_launch_url: !Format ["https://erp.%s/", !Env DOMAIN]
       open_in_new_tab: true
+      provider: !KeyOf odoo-oidc
   - model: authentik_core.application
     identifiers:
       slug: helpdesk
@@ -359,3 +394,83 @@ entries:
       meta_launch_url: !Format ["https://git.%s/", !Env DOMAIN]
       open_in_new_tab: true
       provider: !KeyOf forgejo-oidc
+
+  # ---- 4. Maktab look and sign-in. Logo and background are served by the portal at
+  #         /_maktab/ on every host (see stacks/core.yaml); edit portal/_maktab/ to rebrand.
+  #         Our own flow, so the stock "Welcome to authentik!" blueprint never overwrites it.
+  - model: authentik_stages_identification.identificationstage
+    id: maktab-identification
+    identifiers:
+      name: maktab-identification
+    attrs:
+      user_fields: [email, username]
+      # user name and password on one screen
+      password_stage:
+        !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+  - model: authentik_flows.flow
+    id: maktab-sign-in
+    identifiers:
+      slug: maktab-sign-in
+    attrs:
+      name: !Format ["%s sign-in", !Env SUITE_NAME]
+      title: "مرحبًا بك · Welcome"
+      designation: authentication
+      authentication: none
+      background: !Format ["https://%s/_maktab/bg.svg", !Env DOMAIN]
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf maktab-sign-in
+      order: 10
+    attrs:
+      stage: !KeyOf maktab-identification
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf maktab-sign-in
+      order: 30
+    attrs:
+      stage:
+        !Find [
+          authentik_stages_authenticator_validate.authenticatorvalidatestage,
+          [name, default-authentication-mfa-validation],
+        ]
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf maktab-sign-in
+      order: 100
+    attrs:
+      stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
+  - model: authentik_brands.brand
+    identifiers:
+      domain: authentik-default
+    attrs:
+      branding_title: !Env SUITE_NAME
+      branding_logo: !Format ["https://%s/_maktab/logo.svg", !Env DOMAIN]
+      branding_favicon: !Format ["https://%s/_maktab/mark.svg", !Env DOMAIN]
+      branding_default_flow_background: !Format ["https://%s/_maktab/bg.svg", !Env DOMAIN]
+      flow_authentication: !KeyOf maktab-sign-in
+      branding_custom_css: |
+        :root, :host {
+          --pf-global--FontFamily--sans-serif: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+          --pf-global--FontFamily--heading--sans-serif: var(--pf-global--FontFamily--sans-serif);
+          --pf-global--primary-color--100: #0b5d3b;
+          --pf-global--primary-color--200: #094a2f;
+          --pf-global--link--Color: #0b5d3b;
+          --pf-global--link--Color--hover: #094a2f;
+          --pf-c-button--m-primary--BackgroundColor: #0b5d3b;
+          --pf-c-button--m-primary--hover--BackgroundColor: #094a2f;
+          --pf-c-button--m-primary--focus--BackgroundColor: #094a2f;
+          --pf-c-button--m-primary--active--BackgroundColor: #073a25;
+        }
+        ak-brand-links { display: none !important; }
+        .pf-c-login__main {
+          background: #fffdf8;
+          border-radius: 20px;
+          border-top: 6px solid #d6a84a;
+          box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+          overflow: hidden;
+        }
+        .pf-c-login__main-header.pf-c-brand { padding-top: 2.25rem; }
+        .branding-logo { max-height: 72px; width: auto; }
+        .pf-c-title { color: #0b5d3b; font-weight: 800; }
+        .pf-c-form-control { border-radius: 10px; }
+        .pf-c-button { border-radius: 10px; font-weight: 700; }

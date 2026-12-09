@@ -3,7 +3,7 @@
 # CAD are best served by open-source desktop apps — see docs/APPS.md.
 
 x-penpot-env: &penpot-env
-  PENPOT_FLAGS: enable-login-with-password enable-login-with-oidc disable-admin-console disable-email-verification enable-prepl-server disable-onboarding-questions
+  PENPOT_FLAGS: disable-login-with-password enable-login-with-oidc disable-admin-console disable-email-verification enable-prepl-server disable-onboarding-questions
   PENPOT_PUBLIC_URI: https://design.${DOMAIN}
   PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
   PENPOT_HTTP_SERVER_MAX_BODY_SIZE: "367001600"
@@ -33,6 +33,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.design.rule=Host(`design.${DOMAIN}`)
+      - traefik.http.middlewares.bar-design.plugin.maktabbar.app=design
+      - traefik.http.middlewares.bar-design.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-design.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.design.middlewares=bar-design
       - traefik.http.routers.design.entrypoints=websecure
       - traefik.http.services.design.loadbalancer.server.port=8080
 

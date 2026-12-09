@@ -9,3 +9,6 @@ $config['managesieve_conn_options'] = $ssl;
 $config['managesieve_host'] = 'tls://stalwart';
 $config['product_name'] = getenv('SUITE_NAME') ?: 'Mail';
 $config['language'] = 'ar_SA';
+// Maktab look: the suite logo, served at /_maktab/ on every host. A full URL, because
+// Roundcube rewrites relative paths into its own skin folder.
+$config['skin_logo'] = 'https://mail.' . getenv('MAKTAB_DOMAIN') . '/_maktab/logo.svg';

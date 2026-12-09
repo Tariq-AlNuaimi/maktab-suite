@@ -19,22 +19,59 @@ x-chatwoot-env: &chatwoot-env
   ACTIVE_STORAGE_SERVICE: local
   RAILS_LOG_TO_STDOUT: "true"
   DISABLE_TELEMETRY: "true"
+  # read by config/chatwoot/maktab-brand.rb
+  SUITE_NAME: ${SUITE_NAME}
+  MAKTAB_DOMAIN: ${DOMAIN}
 
 services:
+  # One-shot, every start: creates the "maktab" database on first run (Arabic, no demo
+  # data) and installs/updates the maktab_suite module, which signs people in with
+  # their suite account. Pick the country (Oman: chart of accounts + 5% VAT) and apps
+  # inside Odoo afterwards.
+  odoo-init:
+    image: ${ODOO_IMAGE}
+    restart: "no"
+    profiles: [business, all]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment: &odoo-env
+      HOST: postgres
+      USER: odoo
+      PASSWORD: ${DB_PASS_ODOO}
+      MAKTAB_DOMAIN: ${DOMAIN}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ODOO_ADMIN_PASSWORD: ${ODOO_ADMIN_PASSWORD:-}
+    command:
+      - --
+      - --database=maktab
+      - --init=maktab_suite
+      - --update=maktab_suite
+      - --without-demo
+      - --load-language=ar_001
+      - --stop-after-init
+    volumes:
+      - odoo-data:/var/lib/odoo
+      - ./config/odoo/addons:/mnt/extra-addons:ro
+
   odoo:
     image: ${ODOO_IMAGE}
     restart: unless-stopped
     profiles: [business, all]
     depends_on:
-      db-init:
+      odoo-init:
         condition: service_completed_successfully
-    environment:
-      HOST: postgres
-      USER: odoo
-      PASSWORD: ${DB_PASS_ODOO}
-    # First visit shows the database manager: create a database, choose
-    # country "Oman" (installs the Omani chart of accounts + 5% VAT) and apps.
-    command: ["--", "--proxy-mode"]
+    environment: *odoo-env
+    # One database, and no public database manager (it would let anyone create or
+    # drop databases).
+    command:
+      [
+        "--",
+        "--proxy-mode",
+        "--database=maktab",
+        "--db-filter=^maktab$$",
+        "--no-database-list",
+      ]
     volumes:
       - odoo-data:/var/lib/odoo
       # optional OCA add-ons (contracts, field service): ./scripts/odoo-addons.sh
@@ -42,6 +79,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.erp.rule=Host(`erp.${DOMAIN}`)
+      - traefik.http.middlewares.bar-erp.plugin.maktabbar.app=erp
+      - traefik.http.middlewares.bar-erp.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-erp.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.erp.middlewares=bar-erp
       - traefik.http.routers.erp.entrypoints=websecure
       - traefik.http.services.erp.loadbalancer.server.port=8069
 
@@ -60,13 +101,18 @@ services:
       [
         "sh",
         "-c",
-        "bundle exec rails db:chatwoot_prepare && bundle exec rails s -p 3000 -b 0.0.0.0",
+        "bundle exec rails db:chatwoot_prepare && (bundle exec rails runner /maktab/brand.rb || true) && bundle exec rails s -p 3000 -b 0.0.0.0",
       ]
     volumes:
       - chatwoot-storage:/app/storage
+      - ./config/chatwoot/maktab-brand.rb:/maktab/brand.rb:ro
     labels:
       - traefik.enable=true
       - traefik.http.routers.helpdesk.rule=Host(`helpdesk.${DOMAIN}`)
+      - traefik.http.middlewares.bar-helpdesk.plugin.maktabbar.app=helpdesk
+      - traefik.http.middlewares.bar-helpdesk.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-helpdesk.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.helpdesk.middlewares=bar-helpdesk
       - traefik.http.routers.helpdesk.entrypoints=websecure
       - traefik.http.services.helpdesk.loadbalancer.server.port=3000
 

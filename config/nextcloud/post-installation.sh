@@ -22,7 +22,7 @@ occ config:app:set richdocuments public_wopi_url --value="https://office.${MAKTA
 occ richdocuments:activate-config || true
 
 # Single sign-on through Authentik (the client is created by the Authentik blueprint).
-occ config:app:set user_oidc allow_multiple_user_backends --value=1
+occ config:app:set user_oidc allow_multiple_user_backends --value=0
 occ user_oidc:provider Authentik \
   --clientid=nextcloud \
   --clientsecret="${NEXTCLOUD_OIDC_CLIENT_SECRET}" \

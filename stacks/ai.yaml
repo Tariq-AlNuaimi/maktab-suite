@@ -45,8 +45,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.ai.rule=Host(`ai.${DOMAIN}`)
+      - traefik.http.middlewares.bar-ai.plugin.maktabbar.app=ai
+      - traefik.http.middlewares.bar-ai.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-ai.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.ai.entrypoints=websecure
-      - traefik.http.routers.ai.middlewares=sso@docker
+      - traefik.http.routers.ai.middlewares=sso@docker,bar-ai
       - traefik.http.services.ai.loadbalancer.server.port=3001
 
 volumes:

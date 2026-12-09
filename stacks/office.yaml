@@ -8,6 +8,8 @@ x-nextcloud: &nextcloud
   volumes:
     - nextcloud:/var/www/html
     - ./config/nextcloud/post-installation.sh:/docker-entrypoint-hooks.d/post-installation/maktab.sh:ro
+    - ./config/nextcloud/before-starting.sh:/docker-entrypoint-hooks.d/before-starting/maktab.sh:ro
+    - ./portal/_maktab:/maktab:ro
   environment: &nextcloud-env
     POSTGRES_HOST: postgres
     POSTGRES_DB: nextcloud
@@ -24,8 +26,9 @@ x-nextcloud: &nextcloud
     PHP_UPLOAD_LIMIT: 16G
     PHP_MEMORY_LIMIT: 1G
     DEFAULT_PHONE_REGION: OM
-    # read by config/nextcloud/post-installation.sh
+    # read by config/nextcloud/*.sh
     MAKTAB_DOMAIN: ${DOMAIN}
+    SUITE_NAME: ${SUITE_NAME}
     NEXTCLOUD_OIDC_CLIENT_SECRET: ${NEXTCLOUD_OIDC_CLIENT_SECRET}
   depends_on:
     db-init:
@@ -39,8 +42,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.cloud.rule=Host(`cloud.${DOMAIN}`)
+      - traefik.http.middlewares.bar-cloud.plugin.maktabbar.app=cloud
+      - traefik.http.middlewares.bar-cloud.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-cloud.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.cloud.entrypoints=websecure
-      - traefik.http.routers.cloud.middlewares=cloud-dav
+      - traefik.http.routers.cloud.middlewares=cloud-dav,bar-cloud
       - traefik.http.middlewares.cloud-dav.redirectregex.regex=^https://(.*)/.well-known/(?:card|cal)dav
       - traefik.http.middlewares.cloud-dav.redirectregex.replacement=https://$${1}/remote.php/dav/
       - traefik.http.middlewares.cloud-dav.redirectregex.permanent=true
@@ -84,8 +90,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.pdf.rule=Host(`pdf.${DOMAIN}`)
+      - traefik.http.middlewares.bar-pdf.plugin.maktabbar.app=pdf
+      - traefik.http.middlewares.bar-pdf.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-pdf.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.pdf.entrypoints=websecure
-      - traefik.http.routers.pdf.middlewares=sso@docker
+      - traefik.http.routers.pdf.middlewares=sso@docker,bar-pdf
       - traefik.http.services.pdf.loadbalancer.server.port=8080
 
   grist:
@@ -109,8 +118,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.records.rule=Host(`records.${DOMAIN}`)
+      - traefik.http.middlewares.bar-records.plugin.maktabbar.app=records
+      - traefik.http.middlewares.bar-records.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-records.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.records.entrypoints=websecure
-      - traefik.http.routers.records.middlewares=sso@docker
+      - traefik.http.routers.records.middlewares=sso@docker,bar-records
       - traefik.http.services.records.loadbalancer.server.port=8484
 
   drawio:
@@ -120,8 +132,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.diagrams.rule=Host(`diagrams.${DOMAIN}`)
+      - traefik.http.middlewares.bar-diagrams.plugin.maktabbar.app=diagrams
+      - traefik.http.middlewares.bar-diagrams.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-diagrams.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.diagrams.entrypoints=websecure
-      - traefik.http.routers.diagrams.middlewares=sso@docker
+      - traefik.http.routers.diagrams.middlewares=sso@docker,bar-diagrams
       - traefik.http.services.diagrams.loadbalancer.server.port=8080
 
   excalidraw:
@@ -131,8 +146,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.whiteboard.rule=Host(`whiteboard.${DOMAIN}`)
+      - traefik.http.middlewares.bar-whiteboard.plugin.maktabbar.app=whiteboard
+      - traefik.http.middlewares.bar-whiteboard.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-whiteboard.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.whiteboard.entrypoints=websecure
-      - traefik.http.routers.whiteboard.middlewares=sso@docker
+      - traefik.http.routers.whiteboard.middlewares=sso@docker,bar-whiteboard
       - traefik.http.services.whiteboard.loadbalancer.server.port=80
 
 volumes:

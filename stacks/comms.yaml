@@ -46,8 +46,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.mailadmin.rule=Host(`mailadmin.${DOMAIN}`)
+      - traefik.http.middlewares.bar-mailadmin.plugin.maktabbar.app=mailadmin
+      - traefik.http.middlewares.bar-mailadmin.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-mailadmin.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.mailadmin.entrypoints=websecure
-      - traefik.http.routers.mailadmin.middlewares=sso@docker
+      - traefik.http.routers.mailadmin.middlewares=sso@docker,bar-mailadmin
       - traefik.http.services.mailadmin.loadbalancer.server.port=8080
 
   roundcube:
@@ -59,6 +62,7 @@ services:
         condition: service_completed_successfully
     environment:
       SUITE_NAME: ${SUITE_NAME}
+      MAKTAB_DOMAIN: ${DOMAIN}
       ROUNDCUBEMAIL_DB_TYPE: pgsql
       ROUNDCUBEMAIL_DB_HOST: postgres
       ROUNDCUBEMAIL_DB_NAME: roundcube
@@ -75,6 +79,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.mail.rule=Host(`mail.${DOMAIN}`)
+      - traefik.http.middlewares.bar-mail.plugin.maktabbar.app=mail
+      - traefik.http.middlewares.bar-mail.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-mail.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.mail.middlewares=bar-mail
       - traefik.http.routers.mail.entrypoints=websecure
       - traefik.http.services.mail.loadbalancer.server.port=80
 
@@ -86,9 +94,15 @@ services:
     environment: *jitsi-env
     volumes:
       - jitsi-web:/config
+      - ./config/jitsi/custom-interface_config.js:/config/custom-interface_config.js:ro
+      - ./config/jitsi/custom-config.js:/config/custom-config.js:ro
     labels:
       - traefik.enable=true
       - traefik.http.routers.meet.rule=Host(`meet.${DOMAIN}`)
+      - traefik.http.middlewares.bar-meet.plugin.maktabbar.app=meet
+      - traefik.http.middlewares.bar-meet.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-meet.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.meet.middlewares=bar-meet
       - traefik.http.routers.meet.entrypoints=websecure
       - traefik.http.services.meet.loadbalancer.server.port=80
 
@@ -178,6 +192,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.chat.rule=Host(`chat.${DOMAIN}`)
+      - traefik.http.middlewares.bar-chat.plugin.maktabbar.app=chat
+      - traefik.http.middlewares.bar-chat.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-chat.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.chat.middlewares=bar-chat
       - traefik.http.routers.chat.entrypoints=websecure
       - traefik.http.services.chat.loadbalancer.server.port=80
 
@@ -199,6 +217,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.sign.rule=Host(`sign.${DOMAIN}`)
+      - traefik.http.middlewares.bar-sign.plugin.maktabbar.app=sign
+      - traefik.http.middlewares.bar-sign.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-sign.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.sign.middlewares=bar-sign
       - traefik.http.routers.sign.entrypoints=websecure
       - traefik.http.services.sign.loadbalancer.server.port=3000
 

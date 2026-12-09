@@ -34,6 +34,11 @@ services:
       FORGEJO__oauth2_client__USERNAME: nickname
       FORGEJO__oauth2_client__ACCOUNT_LINKING: auto
       FORGEJO__actions__ENABLED: "true"
+      FORGEJO__DEFAULT__APP_NAME: ${SUITE_NAME} · Code
+      FORGEJO__i18n__LANGS: ar,en-US
+      FORGEJO__i18n__NAMES: العربية,English
+      FORGEJO__ui__DEFAULT_THEME: forgejo-auto
+      FORGEJO__server__LANDING_PAGE: explore
       FORGEJO__time__DEFAULT_UI_LOCATION: ${TZ}
     volumes:
       - forgejo:/data
@@ -42,6 +47,14 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.git.rule=Host(`git.${DOMAIN}`)
+      - traefik.http.middlewares.bar-git.plugin.maktabbar.app=git
+      - traefik.http.middlewares.bar-git.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-git.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.git.middlewares=git-sso,bar-git
+      # The sign-in page goes straight to the suite's sign-in. The local admin form
+      # stays reachable at /user/login?local=1
+      - traefik.http.middlewares.git-sso.redirectregex.regex=^https://git\.([^/]+)/user/login(\?redirect_to=[^&]*)?$$
+      - traefik.http.middlewares.git-sso.redirectregex.replacement=https://git.$${1}/user/oauth2/maktab$${2}
       - traefik.http.routers.git.entrypoints=websecure
       - traefik.http.services.git.loadbalancer.server.port=3000
     healthcheck:

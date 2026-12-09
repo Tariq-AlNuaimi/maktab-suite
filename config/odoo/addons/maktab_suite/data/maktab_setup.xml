@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="provider_maktab" model="auth.oauth.provider">
+        <field name="name">Maktab Suite</field>
+        <field name="body">الدخول بحساب مكتب · Sign in with Maktab</field>
+        <field name="auth_endpoint">https://auth.localhost/application/o/authorize/</field>
+        <field name="validation_endpoint">https://auth.localhost/application/o/userinfo/</field>
+        <field name="client_id">odoo</field>
+        <field name="scope">openid profile email</field>
+        <field name="css_class">fa fa-fw fa-sign-in text-primary</field>
+        <field name="enabled" eval="False"/>
+        <field name="sequence">1</field>
+    </record>
+    <!-- Every install and update: fill in this server's addresses from the environment. -->
+    <function model="res.users" name="_maktab_setup"/>
+</odoo>

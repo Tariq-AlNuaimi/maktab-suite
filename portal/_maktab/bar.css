@@ -1,0 +1,259 @@
+/* The Maktab bar, shown at the top of every app (see config/traefik/make-bar.py).
+   Everything is scoped to #maktab-bar so it never restyles the app underneath. */
+:root {
+  --mk-h: 40px;
+}
+
+/* ---- Make room for the bar -------------------------------------------------
+   bar.js moves the bar out of <body>. The body then becomes the "screen" for the
+   app: it starts below the bar, and the transform makes it the frame for the app's
+   own fixed headers and panels, so they land under the bar instead of behind it. */
+html:has(> #maktab-bar) {
+  overflow: hidden !important;
+}
+html:has(> #maktab-bar) > body {
+  position: fixed !important;
+  inset: var(--mk-h) 0 0 0 !important;
+  margin: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: auto !important;
+  transform: translateZ(0);
+}
+/* Without the script (an app that blocks it), push the page down instead. */
+html:has(> body > #maktab-bar) {
+  padding-top: var(--mk-h) !important;
+}
+
+/* ---- The bar ------------------------------------------------------------- */
+#maktab-bar {
+  --mk-green: #0b5d3b;
+  --mk-green-dark: #084a2f;
+  --mk-brass: #d6a84a;
+  --mk-current: rgb(11 93 59 / 0.1);
+  all: initial;
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 2147483000;
+  height: var(--mk-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 10px 8px;
+  background: var(--mk-green);
+  border-bottom: 2px solid var(--mk-brass);
+  color: #fff;
+  font:
+    500 14px/1.2 "IBM Plex Sans Arabic",
+    "Noto Sans Arabic",
+    "Segoe UI",
+    Tahoma,
+    system-ui,
+    sans-serif;
+  direction: inherit;
+  -webkit-font-smoothing: antialiased;
+}
+#maktab-bar *,
+#maktab-bar *::before,
+#maktab-bar *::after {
+  box-sizing: border-box;
+}
+html[dir="rtl"] #maktab-bar,
+html:lang(ar) #maktab-bar {
+  direction: rtl;
+}
+
+/* Arabic and English labels: the page language decides which one shows. */
+#maktab-bar .mk-en {
+  display: none;
+}
+html:not(:lang(ar)) #maktab-bar .mk-en {
+  display: inline;
+}
+html:not(:lang(ar)) #maktab-bar .mk-ar {
+  display: none;
+}
+#maktab-bar .mk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#maktab-bar a {
+  color: inherit;
+  text-decoration: none;
+}
+#maktab-bar .mk-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding-inline: 4px 10px;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 15px;
+}
+#maktab-bar .mk-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+#maktab-bar .mk-fill {
+  flex: 1;
+}
+
+#maktab-bar .mk-menu {
+  position: relative;
+}
+#maktab-bar summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: #fff;
+}
+#maktab-bar summary::-webkit-details-marker {
+  display: none;
+}
+#maktab-bar .mk-home:hover,
+#maktab-bar summary:hover,
+#maktab-bar .mk-menu[open] > summary {
+  background: rgb(255 255 255 / 0.14);
+}
+#maktab-bar a:focus-visible,
+#maktab-bar summary:focus-visible {
+  outline: 2px solid var(--mk-brass);
+  outline-offset: 2px;
+}
+#maktab-bar .mk-i {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#maktab-bar .mk-dots {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* ---- Drop-down panels ------------------------------------------------------ */
+#maktab-bar .mk-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  width: min(360px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--mk-h) - 24px);
+  overflow: auto;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fffdf8;
+  color: #1b1a17;
+  border: 1px solid #e4dccb;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.25);
+}
+#maktab-bar .mk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+#maktab-bar .mk-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  color: #1b1a17;
+}
+#maktab-bar .mk-tile:hover {
+  background: #f2e6cf;
+}
+#maktab-bar .mk-ic {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--mk-green);
+  color: #fff;
+}
+#maktab-bar .mk-ic .mk-i {
+  width: 22px;
+  height: 22px;
+}
+#maktab-bar .mk-all {
+  display: block;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--mk-green);
+  background: rgb(11 93 59 / 0.08);
+}
+#maktab-bar .mk-list {
+  width: 240px;
+  padding: 6px;
+}
+#maktab-bar .mk-list a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #1b1a17;
+}
+#maktab-bar .mk-list a:hover {
+  background: #f2e6cf;
+}
+
+/* Phones: the panels span the screen instead of hanging off the button. */
+@media (max-width: 520px) {
+  #maktab-bar .mk-panel,
+  #maktab-bar .mk-list {
+    position: fixed;
+    top: calc(var(--mk-h) + 6px);
+    inset-inline: 8px;
+    width: auto;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  #maktab-bar .mk-panel {
+    background: #141d19;
+    color: #ece6d8;
+    border-color: #26332c;
+  }
+  #maktab-bar .mk-tile,
+  #maktab-bar .mk-list a {
+    color: #ece6d8;
+  }
+  #maktab-bar .mk-tile:hover,
+  #maktab-bar .mk-list a:hover {
+    background: #1f2b25;
+  }
+  #maktab-bar .mk-all {
+    color: #7fd3a8;
+    background: rgb(63 174 122 / 0.14);
+  }
+}
+
+@media print {
+  #maktab-bar {
+    display: none !important;
+  }
+}

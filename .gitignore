@@ -5,5 +5,6 @@ config/odoo/addons/*
 !config/odoo/addons/.gitkeep
 # Maktab's own add-on ships in the repo
 !config/odoo/addons/payment_thawani/
+!config/odoo/addons/maktab_suite/
 __pycache__/
 *.pyc

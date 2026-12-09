@@ -31,6 +31,8 @@ services:
       VIKUNJA_DATABASE_DATABASE: vikunja
       # single sign-on through Authentik (client created by the blueprint)
       VIKUNJA_AUTH_OPENID_ENABLED: "true"
+      # accounts come only from the suite's sign-in
+      VIKUNJA_AUTH_LOCAL_ENABLED: "false"
       VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_NAME: ${SUITE_NAME}
       VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_AUTHURL: https://auth.${DOMAIN}/application/o/tasks/
       VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_CLIENTID: vikunja
@@ -41,6 +43,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.tasks.rule=Host(`tasks.${DOMAIN}`)
+      - traefik.http.middlewares.bar-tasks.plugin.maktabbar.app=tasks
+      - traefik.http.middlewares.bar-tasks.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-tasks.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.tasks.middlewares=bar-tasks
       - traefik.http.routers.tasks.entrypoints=websecure
       - traefik.http.services.tasks.loadbalancer.server.port=3456
 
@@ -61,6 +67,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.wiki.rule=Host(`wiki.${DOMAIN}`)
+      - traefik.http.middlewares.bar-wiki.plugin.maktabbar.app=wiki
+      - traefik.http.middlewares.bar-wiki.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-wiki.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.wiki.middlewares=bar-wiki
       - traefik.http.routers.wiki.entrypoints=websecure
       - traefik.http.services.wiki.loadbalancer.server.port=3000
 
@@ -89,6 +99,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.survey.rule=Host(`survey.${DOMAIN}`)
+      - traefik.http.middlewares.bar-survey.plugin.maktabbar.app=survey
+      - traefik.http.middlewares.bar-survey.plugin.maktabbar.domain=${DOMAIN}
+      - traefik.http.middlewares.bar-survey.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
+      - traefik.http.routers.survey.middlewares=bar-survey
       - traefik.http.routers.survey.entrypoints=websecure
       - traefik.http.services.survey.loadbalancer.server.port=8080
 
