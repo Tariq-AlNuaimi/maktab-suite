@@ -47,8 +47,10 @@ if [ "${EXPECT:-}" = denied ]; then
 fi
 case "$final" in "https://$APP_HOST/"*) ;; *) echo "FAIL: ended on $final, not the app"; exit 1 ;; esac
 [ "$code" = 200 ] || { echo "FAIL: the app answered $code"; exit 1; }
-# the gateway cookie works for the next request without signing in again
-code="$(c -o /dev/null -w '%{http_code}' "https://$APP_HOST$APP_PATH")"
+# the gateway cookie works for the next request: it stays on the app (the app may
+# redirect within itself) and is not sent back to the sign-in
+read -r code final < <(c -L -o /dev/null -w '%{http_code} %{url_effective}\n' "https://$APP_HOST$APP_PATH")
+case "$final" in "https://$APP_HOST/"*) ;; *) echo "FAIL: second request ended on $final"; exit 1 ;; esac
 [ "$code" = 200 ] || { echo "FAIL: second request answered $code"; exit 1; }
 
 wrong="$(signin "not-the-password-$RANDOM")"
