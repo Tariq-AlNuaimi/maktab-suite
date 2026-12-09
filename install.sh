@@ -353,9 +353,12 @@ esac
 step "Downloading and starting the apps (the first time takes 5-20 minutes)"
 docker compose pull -q || warn "Some downloads failed; starting with what is already here."
 # A brand-new volume shared by two containers can race on first start; retry.
+# On an update, restart every app: settings files mounted into an app are only read
+# when it starts. (Data stays in the volumes.)
+recreate=""; [ "$UPDATE" = 1 ] && recreate="--force-recreate"
 started=0
 for attempt in 1 2 3; do
-  if docker compose up -d --remove-orphans; then started=1; break; fi
+  if docker compose up -d --remove-orphans $recreate; then started=1; break; fi
   warn "Start attempt $attempt did not finish; retrying in 10 seconds"
   sleep 10
 done
@@ -375,6 +378,13 @@ wait_for() { # wait_for host path label
 }
 wait_for "$DOMAIN" "/" "Portal is up" || true
 wait_for "auth.$DOMAIN" "/-/health/live/" "Sign-in service is up" || true
+# Apply the suite's sign-in settings now rather than at the next scheduled check.
+for _ in 1 2 3 4 5 6; do
+  if docker compose exec -T authentik-worker ak apply_blueprint /blueprints/custom/maktab.yaml >/dev/null 2>&1; then
+    ok "Sign-in settings applied"; break
+  fi
+  sleep 10
+done
 bad=$(docker compose ps --format '{{.Service}} {{.Health}} {{.State}}' | awk '$2=="unhealthy" || $3=="restarting"{print $1}' | tr '\n' ' ')
 [ -n "$bad" ] && warn "Still starting or having trouble: $bad (check with: docker compose logs <name>)"
 
