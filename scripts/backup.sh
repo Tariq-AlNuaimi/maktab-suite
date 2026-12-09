@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Back up the whole suite into one private folder:
-#   postgres.sql.gz      every database (pg_dumpall: consistent while running)
-#   <volume>.tar.gz      every other data volume, copied while its apps are paused
+#   postgres-globals.sql.gz  the database roles
+#   db-<name>.sql.gz     each database
+#   <volume>.tar.gz      each data volume
+#                        (each app is paused while its databases and volumes are
+#                        copied, so they match; see "apps" below)
 #   secrets.tar.gz       the settings file and credentials.txt (needed to restore)
 #   MANIFEST             the suite version (git commit) and app versions backed up
 #   SHA256SUMS           checksums, checked by restore.sh
@@ -99,27 +102,70 @@ if nc_running; then
   nc_maint on || { echo "Could not put Drive (Nextcloud) into maintenance mode." >&2; exit 1; }
 fi
 
-echo "-> databases"
-docker compose exec -T postgres pg_dumpall -U postgres --clean --if-exists | gzip | sink "$DEST/postgres.sql.gz"
-# a dump that stopped early has no completion marker
-src "$DEST/postgres.sql.gz" | gunzip -c | tail -n 5 | grep -q "PostgreSQL database cluster dump complete" \
-  || { echo "The database dump is incomplete." >&2; exit 1; }
+psql_q() { docker compose exec -T postgres psql -tAq -U postgres -d postgres -c "$1"; }
+skip="$(setting BACKUP_SKIP_VOLUMES)"; skip="${skip:-maktab_ollama}"
+skipped() { case " ${skip//,/ } " in *" $1 "*) return 0 ;; esac; return 1; }
+# copy one volume (its apps must be paused); streamed out, so the file belongs to
+# whoever runs the backup, with umask 077 (fast compression keeps the pause short)
+copy_volume() {
+  docker run --rm -v "$1":/v:ro "$ALPINE" sh -c 'set -o pipefail; tar cf - -C /v . | gzip -1' | sink "$DEST/$1.tar.gz"
+  src "$DEST/$1.tar.gz" | gzip -t
+}
+dump_db() {
+  docker compose exec -T postgres pg_dump -U postgres --create "$1" | gzip | sink "$DEST/db-$1.sql.gz"
+  # a dump that stopped early has no completion marker
+  src "$DEST/db-$1.sql.gz" | gunzip -c | tail -n 5 | grep -q "PostgreSQL database dump complete" \
+    || { echo "The dump of database $1 is incomplete." >&2; exit 1; }
+}
+done_vols=" "
 
-echo "-> volumes"
+echo "-> database roles"
+docker compose exec -T postgres pg_dumpall -U postgres --globals-only --clean --if-exists | gzip | sink "$DEST/postgres-globals.sql.gz"
+
+# One app at a time: its containers (compose services named <role> or <role>-*,
+# where <role> owns its databases) and every container sharing their volumes are
+# paused while both its databases and its volumes are copied, so the two match.
+echo "-> apps (each paused while its databases and volumes are copied)"
+# (never the database server itself)
+services="$(docker compose ps --format '{{.Service}} {{.ID}}' | awk '$1 != "postgres"')"
+pg_id="$(docker compose ps -q postgres | cut -c1-12)"  # short IDs, as below
+# (fd 3: the commands in the loop read standard input)
+while read -r role dbs <&3; do
+  ids="$(printf '%s\n' "$services" | awk -v r="$role" '$1 == r || index($1, r "-") == 1 { print $2 }')"
+  vols=""
+  for id in $ids; do
+    vols="$vols $(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' "$id")"
+  done
+  # shellcheck disable=SC2086  # lists of names
+  vols="$(printf '%s\n' $vols | awk '/^maktab_/ && $0 != "maktab_postgres"' | sort -u | tr '\n' ' ')"
+  for vol in $vols; do ids="$ids $(docker ps -q --filter "volume=$vol")"; done
+  # shellcheck disable=SC2086  # lists of names
+  paused="$(printf '%s\n' $ids | grep -vx "$pg_id" | sort -u | tr '\n' ' ' || true)"
+  # shellcheck disable=SC2086
+  if [ -n "${paused// /}" ]; then docker pause $paused >/dev/null; else paused=""; fi
+  for db in $dbs; do dump_db "$db"; done
+  for vol in $vols; do
+    if skipped "$vol"; then continue; fi
+    copy_volume "$vol"; done_vols="$done_vols$vol "
+  done
+  resume
+  echo "   $role: databases ${dbs// /, }${vols:+; volumes $vols}"
+done 3< <(psql_q "SELECT r.rolname, string_agg(d.datname, ' ' ORDER BY d.datname) FROM pg_database d
+  JOIN pg_roles r ON r.oid = d.datdba WHERE NOT d.datistemplate AND d.datname <> 'postgres'
+  GROUP BY r.rolname ORDER BY r.rolname" | tr '|' ' ')
+
+echo "-> other volumes"
 # Skipped: the database volume (dumped above) and volumes listed in
 # BACKUP_SKIP_VOLUMES (default: the AI models, which can be downloaded again).
-skip="$(setting BACKUP_SKIP_VOLUMES)"; skip="${skip:-maktab_ollama}"
 for vol in $(docker volume ls --format '{{.Name}}' | grep '^maktab_' | grep -v '^maktab_postgres$'); do
-  case " ${skip//,/ } " in *" $vol "*) echo "   $vol (skipped)"; continue ;; esac
+  case "$done_vols" in *" $vol "*) continue ;; esac
+  if skipped "$vol"; then echo "   $vol (skipped)"; continue; fi
   # pause the apps writing to this volume so the copy is consistent
   paused="$(docker ps -q --filter "volume=$vol" | tr '\n' ' ')"
   # shellcheck disable=SC2086
   if [ -n "$paused" ]; then docker pause $paused >/dev/null; fi
-  # streamed out, so the file belongs to whoever runs the backup, with umask 077
-  # (fast compression keeps the pause short)
-  docker run --rm -v "$vol":/v:ro "$ALPINE" sh -c 'set -o pipefail; tar cf - -C /v . | gzip -1' | sink "$DEST/$vol.tar.gz"
+  copy_volume "$vol"
   resume
-  src "$DEST/$vol.tar.gz" | gzip -t
   echo "   $vol"
 done
 nc_maint off || true

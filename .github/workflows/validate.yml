@@ -104,7 +104,8 @@ jobs:
           echo "BACKUP_REPOSITORY=/tmp/maktab-offsite" >> .env
           ./scripts/backup.sh backups/ci
           # encrypted with the key the installer made: no readable gzip in the backup
-          test -s backups/ci/postgres.sql.gz.gpg && test -s backups/ci/secrets.tar.gz.gpg
+          test -s backups/ci/postgres-globals.sql.gz.gpg && test -s backups/ci/db-ci_check.sql.gz.gpg
+          test -s backups/ci/secrets.tar.gz.gpg
           ! gzip -t backups/ci/secrets.tar.gz.gpg 2>/dev/null
           (cd backups/ci && sha256sum -c --quiet SHA256SUMS)
           grep -qx "suite_commit=$(git rev-parse HEAD)" backups/ci/MANIFEST
@@ -134,6 +135,27 @@ jobs:
           MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/from-offsite
           [ "$(sql ci_check 'SELECT v FROM t')" = before ]
           ./scripts/offsite.sh check
+      - name: Backups in the earlier format (one postgres.sql) still restore
+        run: |
+          sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          git fetch -q --depth=1 origin d35655055bbe14bb077e0966836a1fa7158b70c8
+          git show d35655055bbe14bb077e0966836a1fa7158b70c8:scripts/backup.sh > scripts/old-backup.sh
+          sed -i '/^BACKUP_REPOSITORY=/d' .env
+          sql ci_check "UPDATE t SET v = 'old-format'"
+          bash scripts/old-backup.sh backups/old-format
+          rm scripts/old-backup.sh
+          test -s backups/old-format/postgres.sql.gz.gpg
+          sql ci_check "UPDATE t SET v = 'changed'"
+          MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/old-format
+          [ "$(sql ci_check 'SELECT v FROM t')" = old-format ]
+      - name: Health check
+        run: |
+          for _ in $(seq 1 24); do ./scripts/check.sh --quiet >/dev/null && break; sleep 5; done
+          ./scripts/check.sh
+          docker compose stop vikunja
+          ! out="$(./scripts/check.sh --quiet)"
+          echo "$out"; echo "$out" | grep -q "vikunja (exited)"
+          docker compose start vikunja
       - name: An update refuses to run without a backup
         run: |
           docker compose stop postgres

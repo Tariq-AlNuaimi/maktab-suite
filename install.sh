@@ -303,6 +303,15 @@ if [ "$UPDATE" = 0 ]; then
   fi
   [[ "$PASSWORD" =~ $PW_RE ]] || die "The password must be 12-64 characters of letters, numbers and . _ - @ % + = : , ~"
 fi
+# Where to be told when an app, the disk, the certificate or a backup fails
+# (scripts/check.sh, every 5 minutes): a monitor such as healthchecks.io.
+MONITOR_URL="${MONITOR_URL:-}"
+if [ "$UPDATE" = 0 ] && [ "$LOCAL" = 0 ] && [ -z "$MONITOR_URL" ] && [ -n "$TTY" ]; then
+  echo "To be e-mailed when something breaks, create a free check (period 5 minutes) at"
+  echo "https://healthchecks.io or a similar monitor and paste its ping URL."
+  ask MONITOR_URL "Monitoring URL (Enter to skip)"
+fi
+[ -z "$MONITOR_URL" ] || [[ "$MONITOR_URL" =~ ^https?://[^[:space:]]+$ ]] || die "That monitoring URL doesn't look right: '$MONITOR_URL'"
 
 NEED=$(need_gb "$BUNDLES")
 echo
@@ -476,6 +485,7 @@ set_env DOMAIN "$DOMAIN"
 set_env PUBLIC_IP "$PUBLIC_IP"
 set_env ADMIN_EMAIL "$EMAIL"
 set_env COMPOSE_PROFILES "$BUNDLES"
+if [ -n "$MONITOR_URL" ]; then set_env MONITOR_URL "$MONITOR_URL"; fi
 [ -n "$SUITE_NAME_OPT" ] && set_env SUITE_NAME "$SUITE_NAME_OPT"
 umask 022
 ok "Settings saved in $INSTALL_DIR/.env (keep a private copy of this file)"
@@ -578,8 +588,8 @@ fi
 if [ "$LOCAL" = 0 ] && [ "$BACKUPS" = 1 ] && [ -d /etc/cron.d ]; then
   cat > /etc/cron.d/maktab-backup <<EOF
 # Maktab Suite: nightly backup at 02:30; backup.sh keeps the newest BACKUP_KEEP (14).
-# Set BACKUP_COPY_CMD and BACKUP_ALERT_URL in $INSTALL_DIR/.env to copy each backup
-# off the server and be told of failures.
+# Set BACKUP_REPOSITORY in $INSTALL_DIR/.env to send each backup off the server;
+# scripts/check.sh (below) reports a missed backup to MONITOR_URL.
 30 2 * * * root cd $INSTALL_DIR && { date; ./scripts/backup.sh; } >>/var/log/maktab-backup.log 2>&1
 EOF
   chmod 644 /etc/cron.d/maktab-backup
@@ -588,6 +598,20 @@ EOF
       > /etc/logrotate.d/maktab-backup
   fi
   ok "Nightly backups to $INSTALL_DIR/backups (the newest 14 are kept)"
+fi
+if [ "$LOCAL" = 0 ] && [ -d /etc/cron.d ]; then
+  cat > /etc/cron.d/maktab-check <<EOF
+# Maktab Suite: every 5 minutes, check apps, disk, certificate and backups, and ping
+# MONITOR_URL in $INSTALL_DIR/.env (problems are also logged here).
+*/5 * * * * root cd $INSTALL_DIR && ./scripts/check.sh --quiet >>/var/log/maktab-check.log 2>&1
+EOF
+  chmod 644 /etc/cron.d/maktab-check
+  if [ -d /etc/logrotate.d ]; then
+    printf '%s\n' '/var/log/maktab-check.log {' '  weekly' '  rotate 8' '  compress' '  missingok' '  notifempty' '}' \
+      > /etc/logrotate.d/maktab-check
+  fi
+  if [ -n "$(envget MONITOR_URL)" ]; then ok "Health checks every 5 minutes, reported to your monitoring URL"
+  else warn "Health checks run every 5 minutes, but nobody is told of problems: set MONITOR_URL in .env (see scripts/check.sh)"; fi
 fi
 if [ "$LOCAL" = 0 ] && command -v unattended-upgrade >/dev/null 2>&1; then
   # Debian/Ubuntu: install security updates every day (the package alone may not).

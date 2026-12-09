@@ -29,4 +29,4 @@ upstream issue exploitable, that part is in scope.
   apps link accounts by username.
 - Only trusted users should create Grist documents, or enable its gVisor sandbox.
 - Backups run nightly, encrypted. Set `BACKUP_REPOSITORY` to send them off the server and
-  `BACKUP_ALERT_URL` to be told when one fails. Test `./scripts/restore.sh` on a spare server.
+  `MONITOR_URL` to be told when one fails, or when an app or the disk has a problem. Test `./scripts/restore.sh` on a spare server.

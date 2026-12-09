@@ -77,7 +77,7 @@ for s in json.load(sys.stdin) or []:
 # Each file of a backup folder becomes one snapshot, tagged with the backup's name.
 # Files go in decrypted and uncompressed (restic encrypts and compresses them
 # itself), so data that did not change is never sent twice.
-FILES_RE='^(postgres\.sql|maktab_[a-z0-9_.-]+\.tar|secrets\.tar|MANIFEST)$'
+FILES_RE='^(postgres\.sql|postgres-globals\.sql|db-[A-Za-z0-9_.-]+\.sql|maktab_[a-z0-9_.-]+\.tar|secrets\.tar|MANIFEST)$'
 
 push() {
   local dir="$1" name f base

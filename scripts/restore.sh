@@ -141,8 +141,28 @@ docker compose exec -T postgres psql -q -U postgres -d postgres -c \
   "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname IS NOT NULL" >/dev/null
 # The dump drops and recreates every database. Two errors are expected and
 # harmless: the connected admin role cannot drop or re-create itself.
+# The databases as one SQL stream: one file per database (postgres-globals.sql.gz,
+# db-*.sql.gz), or a single postgres.sql.gz in backups made before December 2026.
+dump_sql() {
+  local f db
+  if [ -e "$SRC/postgres.sql.gz" ] || [ -e "$SRC/postgres.sql.gz.gpg" ]; then
+    src "$SRC/postgres.sql.gz" | gunzip -c; return
+  fi
+  echo '\connect postgres'
+  for f in "$SRC"/db-*.sql.gz "$SRC"/db-*.sql.gz.gpg; do
+    [ -e "$f" ] || continue
+    db="$(basename "${f%.gpg}" .sql.gz)"; db="${db#db-}"
+    printf 'DROP DATABASE IF EXISTS "%s";\n' "$db"
+  done
+  src "$SRC/postgres-globals.sql.gz" | gunzip -c
+  for f in "$SRC"/db-*.sql.gz "$SRC"/db-*.sql.gz.gpg; do
+    [ -e "$f" ] || continue
+    echo '\connect postgres'
+    src "${f%.gpg}" | gunzip -c
+  done
+}
 log="$(mktemp)"
-src "$SRC/postgres.sql.gz" | gunzip -c | docker compose exec -T postgres psql -q -U postgres -d postgres >/dev/null 2>"$log"
+dump_sql | docker compose exec -T postgres psql -q -U postgres -d postgres >/dev/null 2>"$log"
 unexpected="$(grep -E '^(psql:.*)?ERROR' "$log" \
   | grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true)"
 if [ -n "$unexpected" ]; then
@@ -152,7 +172,7 @@ if [ -n "$unexpected" ]; then
 fi
 rm -f "$log"
 # every database in the backup must exist again
-expected="$(src "$SRC/postgres.sql.gz" | gunzip -c | sed -n 's/^CREATE DATABASE \([^ ]*\) .*/\1/p' | tr -d '"' | sort)"
+expected="$(dump_sql | sed -n 's/^CREATE DATABASE \([^ ]*\) .*/\1/p' | tr -d '"' | sort)"
 present="$(docker compose exec -T postgres psql -tA -U postgres -d postgres -c 'SELECT datname FROM pg_database' | sort)"
 missing="$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$present") | grep . || true)"
 [ -z "$missing" ] || { echo "These databases did not come back: $missing" >&2; exit 1; }

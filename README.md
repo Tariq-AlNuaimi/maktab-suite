@@ -216,10 +216,11 @@ removed once every app is healthy.
 **Backups.** The installer schedules `scripts/backup.sh` every night at 02:30 and keeps
 the newest 14 in `backups/` (readable only by root; `BACKUP_KEEP`). A backup refuses to
 start when the disk is nearly full (`BACKUP_MIN_FREE_GB`). Each backup holds every
-database, every data volume (each app is paused while its own volume is copied: seconds
-for most, minutes for a large Drive, so it runs at night; Drive is in maintenance mode
-for the whole backup), your `.env` and `credentials.txt`, a `MANIFEST` with the suite
-version and app versions it was taken with, and checksums.
+database and every data volume, your `.env` and `credentials.txt`, a `MANIFEST` with the suite
+version and app versions it was taken with, and checksums. Apps are backed up one at a
+time: each is paused while **both** its databases and its files are copied, so the two
+always match (seconds for most apps, minutes for a large Drive, so it runs at night;
+Drive is also in maintenance mode for the whole backup).
 `./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
 with the backup; it also works on a fresh server after cloning this repository (if
 the installer already ran there, add `--with-settings`: the restored apps need the
@@ -249,6 +250,13 @@ with `backup.key` (the installer makes it; `BACKUP_KEY_FILE` points elsewhere). 
 is not inside the backups, so copy it somewhere safe off the server, such as a password
 manager: a lost key means unreadable backups. To restore on another server, put the
 key file there and run `./scripts/restore.sh --key <file> <backup-dir>`.
+
+**Monitoring.** Every 5 minutes `scripts/check.sh` checks that every app is running and
+healthy, that the disk has room (`MONITOR_MIN_FREE_PERCENT`), that the HTTPS certificate
+is trusted and not about to expire, and that last night's backup succeeded. Problems go
+to `/var/log/maktab-check.log` and, if you set `MONITOR_URL` (the installer asks), to a
+monitor such as a free [healthchecks.io](https://healthchecks.io) check, which e-mails
+you. Run `./scripts/check.sh` yourself at any time.
 
 ### Rolling back an update
 

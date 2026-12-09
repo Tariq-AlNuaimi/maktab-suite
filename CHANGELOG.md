@@ -9,6 +9,13 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Added
 
+- Monitoring: `scripts/check.sh` runs every 5 minutes (apps running and healthy, free
+  disk, a trusted certificate with 14+ days left, last night's backup) and reports to
+  `MONITOR_URL`, which the installer asks for. CI checks it, including a stopped app.
+- Consistent backups per app: each app is paused while both its databases and its
+  volumes are copied. Databases are now one file each (`db-<name>.sql.gz` plus
+  `postgres-globals.sql.gz`); older backups with one `postgres.sql.gz` still restore,
+  which CI checks.
 - Off-site backups with restic: set `BACKUP_REPOSITORY` (S3, B2, a REST server or a
   disk) and every backup is also sent there, incremental and encrypted with the
   backup key, with daily, weekly and monthly retention. `scripts/offsite.sh` lists,
