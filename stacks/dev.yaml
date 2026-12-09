@@ -32,7 +32,11 @@ services:
       FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
       FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
       FORGEJO__oauth2_client__USERNAME: nickname
-      FORGEJO__oauth2_client__ACCOUNT_LINKING: auto
+      # an existing local account (same name or e-mail) is linked only after
+      # its own password is entered
+      FORGEJO__oauth2_client__ACCOUNT_LINKING: login
+      # the API and Git over HTTPS take access tokens, never an account password
+      FORGEJO__service__ENABLE_BASIC_AUTHENTICATION: "false"
       FORGEJO__actions__ENABLED: "true"
       FORGEJO__DEFAULT__APP_NAME: ${SUITE_NAME} · Code
       FORGEJO__i18n__LANGS: ar,en-US

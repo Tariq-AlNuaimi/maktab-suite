@@ -128,6 +128,12 @@ services:
       - traefik.http.middlewares.bar-survey.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.survey.middlewares=bar-survey
       - traefik.http.routers.survey.entrypoints=websecure
+      # Survey administration (its own password) only after the suite sign-in;
+      # answering a survey stays public
+      - traefik.http.routers.survey-admin.rule=Host(`survey.${DOMAIN}`) && (PathPrefix(`/admin`) || PathPrefix(`/index.php/admin`) || QueryRegexp(`r`, `^admin`))
+      - traefik.http.routers.survey-admin.entrypoints=websecure
+      - traefik.http.routers.survey-admin.service=survey
+      - traefik.http.routers.survey-admin.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-survey
       - traefik.http.services.survey.loadbalancer.server.port=8080
 
 volumes:

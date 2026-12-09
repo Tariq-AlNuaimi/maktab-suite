@@ -87,6 +87,12 @@ services:
       - traefik.http.middlewares.bar-erp.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.erp.middlewares=bar-erp
       - traefik.http.routers.erp.entrypoints=websecure
+      # Password-only ways in (session login, XML-RPC/JSON-RPC) only after the suite
+      # sign-in. MAKTAB_ODOO_API=open allows them for integrations and Odoo's phone app.
+      - traefik.http.routers.erp-api.rule=Host(`erp.${DOMAIN}`) && (Path(`/web/session/authenticate`) || PathPrefix(`/xmlrpc`) || Path(`/jsonrpc`))
+      - traefik.http.routers.erp-api.entrypoints=websecure
+      - traefik.http.routers.erp-api.service=erp
+      - traefik.http.routers.erp-api.middlewares=${MAKTAB_ODOO_API:-sso}@docker
       # Odoo's own password form (/web/login?local=1) only after the suite sign-in
       - traefik.http.routers.erp-login.rule=Host(`erp.${DOMAIN}`) && Path(`/web/login`)
       - traefik.http.routers.erp-login.entrypoints=websecure

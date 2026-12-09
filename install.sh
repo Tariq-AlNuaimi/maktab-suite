@@ -116,7 +116,7 @@ UPDATE=0
 
 # An update fetches the new version FIRST and re-runs its own installer, so new
 # settings, secrets and fixes from that version apply to that version's code.
-if [ "$UPDATE" = 1 ] && [ -d .git ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
+if [ "$UPDATE" = 1 ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
   step "Updating Maktab Suite"
   # No update without a backup to roll back to (README.md, "Rolling back an update").
   pre_backup=""
@@ -131,13 +131,29 @@ if [ "$UPDATE" = 1 ] && [ -d .git ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
     else tail -n 5 "$log" >&2; die "The backup before the update failed; nothing was changed. See: ./scripts/backup.sh"; fi
     rm -f "$log"
   fi
-  prev="$(git rev-parse HEAD)"
-  if ! git symbolic-ref -q HEAD >/dev/null; then
+  prev="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  if [ ! -d .git ]; then
+    warn "This folder is not a git checkout, so the new version cannot be fetched; re-applying this one."
+  elif ! git symbolic-ref -q HEAD >/dev/null; then
     warn "This folder is held at a fixed version ($(git describe --tags --always 2>/dev/null)), e.g. after a rollback; re-applying it. To take updates again: git checkout main, then run this again."
   elif git pull -q --ff-only 2>/dev/null; then ok "Code updated to the latest version"
   else warn "Could not update the code automatically (local changes? see: git status); re-applying this version."; fi
   MAKTAB_UPDATED=1 MAKTAB_PREV_REF="$prev" MAKTAB_PRE_BACKUP="$pre_backup" \
     exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
+fi
+# A failed update says how to go back to the version before it.
+rollback_hint() {
+  if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] && [ "$MAKTAB_PREV_REF" != unknown ]; then
+    echo "  To go back to the version before this update:" >&2
+    echo "    cd $SELF_DIR && git checkout $MAKTAB_PREV_REF && sudo ./scripts/restore.sh --with-settings $MAKTAB_PRE_BACKUP" >&2
+  fi
+}
+if [ -n "${MAKTAB_UPDATED:-}" ]; then
+  on_update_exit() {
+    local rc=$?
+    if [ "$rc" -ne 0 ]; then echo "  The update did not finish (exit $rc)." >&2; rollback_hint; fi
+  }
+  trap on_update_exit EXIT
 fi
 # an existing laptop install stays a laptop install
 case "$(envget DOMAIN)" in *.localhost) LOCAL=1 ;; esac
@@ -252,9 +268,28 @@ if [ "$LOCAL" = 0 ]; then
   fi
 
   # Rotate container logs: without this they grow until the disk is full.
+  rotated=0
   if [ ! -f /etc/docker/daemon.json ]; then
     mkdir -p /etc/docker
     printf '%s\n' '{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "5" } }' > /etc/docker/daemon.json
+    rotated=1
+  elif command -v python3 >/dev/null 2>&1 && ! grep -q '"log-opts"' /etc/docker/daemon.json; then
+    # add the limits to the existing file, unless it chose another log driver
+    if python3 - /etc/docker/daemon.json <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    cfg = json.load(f)
+if cfg.get("log-driver", "json-file") not in ("json-file", "local"):
+    sys.exit(1)
+cfg.setdefault("log-driver", "json-file")
+cfg["log-opts"] = {"max-size": "20m", "max-file": "5"}
+with open(path, "w") as f:
+    json.dump(cfg, f, indent=2)
+PY
+    then rotated=1; fi
+  fi
+  if [ "$rotated" = 1 ]; then
     if systemctl is-active --quiet docker 2>/dev/null; then systemctl restart docker; fi
     ok "Container logs are rotated (20 MB x 5 per app)"
   fi
@@ -393,6 +428,7 @@ esac
 
 # ---------- 6. start ----------
 step "Downloading and starting the apps (the first time takes 5-20 minutes)"
+old_images=""; [ "$UPDATE" = 1 ] && old_images="$(docker compose images -q 2>/dev/null | sort -u || true)"
 docker compose pull -q || warn "Some downloads failed; starting with what is already here."
 # A brand-new volume shared by two containers can race on first start; retry.
 # On an update, restart every app: settings files mounted into an app are only read
@@ -429,8 +465,39 @@ for _ in 1 2 3 4 5 6; do
 done
 # Give the first admin a Maktab name (only while it still has Authentik's default name).
 docker compose exec -T authentik-worker ak shell -c "from authentik.core.models import User; User.objects.filter(username='akadmin', name='authentik Default Admin').update(name='مدير مكتب')" >/dev/null 2>&1 || true
-bad=$(docker compose ps --format '{{.Service}} {{.Health}} {{.State}}' | awk '$2=="unhealthy" || $3=="restarting"{print $1}' | tr '\n' ' ')
-[ -n "$bad" ] && warn "Still starting or having trouble: $bad (check with: docker compose logs <name>)"
+# Health gate: every app must be running (and healthy, where it has a health
+# check); one-time setup jobs must have finished without error.
+# (only the apps of the bundles switched on; stopped leftovers of others don't count)
+unhealthy() {
+  local active
+  active="$(docker compose config --services 2>/dev/null | tr '\n' ' ')"
+  docker compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' 2>/dev/null |
+    awk -F'|' -v active=" $active" 'index(active, " " $1 " ") &&
+      ($3=="unhealthy" || $3=="starting" || $2=="restarting" || $2=="created" || ($2=="exited" && $4!="0")) {print $1}' |
+    sort -u | tr '\n' ' '
+}
+bad="$(unhealthy)"
+for _ in $(seq 1 60); do [ -z "$bad" ] && break; sleep 5; bad="$(unhealthy)"; done
+if [ -z "$bad" ]; then
+  ok "Every app is running"
+  if [ -n "$old_images" ]; then
+    # images replaced by this update (rollback downloads them again if needed)
+    comm -23 <(printf '%s\n' "$old_images") <(docker compose images -q 2>/dev/null | sort -u) |
+      xargs -r docker rmi >/dev/null 2>&1 || true
+  fi
+elif [ -n "${MAKTAB_UPDATED:-}" ] && [ -n "${MAKTAB_PRE_BACKUP:-}" ]; then
+  warn "After the update these apps are not healthy: $bad (see: docker compose logs <name>)"
+  if [ "${MAKTAB_AUTO_ROLLBACK:-}" = 1 ] || { [ -n "$TTY" ] && ! confirm "Keep this version anyway (No = roll back now)?"; }; then
+    step "Rolling back to the version before the update"
+    git checkout -q "$MAKTAB_PREV_REF"
+    MAKTAB_RESTORE_YES=1 ./scripts/restore.sh --with-settings "$MAKTAB_PRE_BACKUP"
+    trap - EXIT
+    die "Rolled back to $(git rev-parse --short HEAD) with the backup taken before the update. To take updates again later: git checkout main, then run this again."
+  fi
+  die "Update finished with unhealthy apps: $bad"
+else
+  warn "Still starting or having trouble: $bad (check with: docker compose logs <name>)"
+fi
 
 if [ "$LOCAL" = 0 ]; then
   if curl -fsS -o /dev/null --max-time 10 "https://$DOMAIN/" 2>/dev/null; then ok "HTTPS certificate is valid"

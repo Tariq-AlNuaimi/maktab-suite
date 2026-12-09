@@ -197,6 +197,11 @@ Excalidraw, which publishes no releases, is pinned by digest). An update moves o
 version you changed yourself is kept and reported. Nextcloud and Odoo must move one
 major version at a time. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
+After the restart, the installer waits until every app is running and healthy. If one
+is not, it offers to roll back (or does so by itself with `MAKTAB_AUTO_ROLLBACK=1`),
+and a failed update always prints the rollback command. Images an update replaced are
+removed once every app is healthy.
+
 **Backups.** The installer schedules `scripts/backup.sh` every night at 02:30 and keeps
 the newest 14 in `backups/` (readable only by root; `BACKUP_KEEP`). A backup refuses to
 start when the disk is nearly full (`BACKUP_MIN_FREE_GB`). Each backup holds every
@@ -207,8 +212,8 @@ version and app versions it was taken with, and checksums.
 `./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
 with the backup; it also works on a fresh server after cloning this repository (if
 the installer already ran there, add `--with-settings`: the restored apps need the
-backup's secrets, and restore refuses to mix them). The
-backup/restore cycle is tested end to end before each release.
+backup's secrets, and restore refuses to mix them). CI runs a whole backup,
+change and restore cycle on every push (with the `productivity` bundle).
 
 A backup on the same disk does not survive losing the server. Set `BACKUP_COPY_CMD`
 in `.env` to copy each backup elsewhere automatically, for example
@@ -255,19 +260,26 @@ The `db-init` service creates its database automatically.
 - Every suite account can open every gateway app. Admin tools keep a second
   lock: Mail admin needs the Stalwart admin password and the AI assistant has its
   own admin account. Create accounts only for people you trust with the suite.
-- The apps' own admin sign-in pages (Odoo, Drive, Code, Wiki) and the Office admin
-  console open only after the suite sign-in, so they are behind two-factor sign-in
-  too. If single sign-on is broken, `MAKTAB_LOCAL_LOGIN=open` in `.env` (then
-  `docker compose up -d`) opens them until you set it back. The apps' APIs (WebDAV,
-  Odoo's external API, Git over HTTPS) still accept their own passwords and tokens.
+- The apps' own admin sign-in pages (Odoo, Drive, Code, Wiki, Surveys) and the Office
+  admin console open only after the suite sign-in, so they are behind two-factor
+  sign-in too. If single sign-on is broken, `MAKTAB_LOCAL_LOGIN=open` in `.env` (then
+  `docker compose up -d`) opens them until you set it back.
+- No app accepts an account password from a script or sync app: Drive's sync apps
+  and WebDAV need app passwords, Code's API and Git over HTTPS need access tokens,
+  and Odoo's XML-RPC, JSON-RPC and session login are behind the suite sign-in
+  (`MAKTAB_ODOO_API=open` allows them for integrations and Odoo's phone app; use an
+  Odoo API key, not a password).
 - Meetings (`meet.`) are for suite accounts only. `MAKTAB_MEET_ACCESS=open` lets
   anyone with a room link in (guests, and the Jitsi phone apps, which cannot use the
   suite sign-in).
 - Backups are encrypted (GnuPG, AES-256) with `backup.key`, which the installer
   creates and which is never part of a backup: keep a copy off the server.
-- Apps match suite accounts by username. Do not rename a suite account or reuse
-  the username of a deleted one: the new person would get the old person's data in
-  Drive, Chat and Code. Deactivate people instead of deleting them.
+- Apps match suite accounts by username. A suite account can never take over an
+  app's own local account (Drive, Code and Chat refuse to; Odoo never links an
+  administrator), and names reserved for app administrators (`admin`, `root`,
+  `forgejo-admin` and others) cannot sign in to the suite. Users cannot change their
+  own username or e-mail (Authentik's default; keep it). Still, do not reuse the
+  username of a deleted person: deactivate people instead of deleting them.
 - Traefik reads the Docker socket (read-only). On hardened hosts, use a socket proxy.
 - Every app container shares one internal Docker network. Grist trusts the e-mail
   header the gateway sets, so a compromised container on that network could act as
@@ -315,8 +327,9 @@ checked by hand on a test server before releases, not in CI.
 What that means for you:
 
 - Try it on a spare server first, and test a restore before you rely on it.
-- No release has been tagged yet, so the installer follows `main`; every commit
-  on `main` has passed the CI above. Once releases appear on the
+- No release has been tagged yet, so the installer follows `main`. CI runs on every
+  push to `main`, but an early commit failed it and the first ones predate it. Once
+  releases appear on the
   [Releases page](https://github.com/Tariq-AlNuaimi/maktab-suite/releases), you can
   pin one to choose when to update: `sudo MAKTAB_BRANCH=<tag> bash install.sh` on a
   new server, or `git fetch --tags && git checkout <tag>`, then `sudo bash install.sh`.

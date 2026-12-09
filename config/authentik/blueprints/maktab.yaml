@@ -447,6 +447,40 @@ entries:
       order: 10
     attrs:
       stage: !KeyOf maktab-identification
+  # Apps match suite accounts by username. A suite account named like an app's
+  # own administrator (Drive "admin", Code "forgejo-admin", ...) would become that
+  # administrator, so such accounts cannot sign in at all.
+  - model: authentik_policies_expression.expressionpolicy
+    id: maktab-reserved-username
+    identifiers:
+      name: maktab-reserved-username
+    attrs:
+      expression: |
+        reserved = {"admin", "administrator", "root", "superuser", "sysadmin",
+                    "forgejo-admin", "gitea", "system", "postgres", "odoo"}
+        user = request.context.get("pending_user") or request.user
+        return (getattr(user, "username", "") or "").strip().lower() in reserved
+  - model: authentik_stages_deny.denystage
+    id: maktab-reserved-deny
+    identifiers:
+      name: maktab-reserved-deny
+    attrs:
+      deny_message: "This account name is reserved for an app administrator. Ask your administrator for a different user name."
+  - model: authentik_flows.flowstagebinding
+    id: maktab-reserved-binding
+    identifiers:
+      target: !KeyOf maktab-sign-in
+      order: 20
+    attrs:
+      stage: !KeyOf maktab-reserved-deny
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf maktab-reserved-binding
+      order: 0
+    attrs:
+      policy: !KeyOf maktab-reserved-username
   # Two-factor sign-in. By default every user must use an authenticator app or a
   # security key / passkey, and sets one up at their first sign-in.
   # MAKTAB_MFA=skip in .env makes it optional (not recommended).

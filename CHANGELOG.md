@@ -9,6 +9,15 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Security
 
+- Suite accounts can no longer take over an app's own local account: Drive does
+  not adopt existing users, Code links an existing account only with its own
+  password (and its admin has an address of its own), Chat no longer attaches to
+  existing users, and names reserved for app administrators (`admin`, `root`,
+  `forgejo-admin`, ...) are denied at the suite sign-in.
+- Password-only side doors closed: Surveys administration is behind the suite
+  sign-in; Odoo's XML-RPC, JSON-RPC and session login are too
+  (`MAKTAB_ODOO_API=open` reopens them); Code's API and Git over HTTPS take tokens,
+  not passwords; Drive's sync apps and WebDAV need app passwords.
 - The apps' own admin sign-in pages (Odoo `?local=1`, Drive `?direct=1`, Code
   `?local=1`, Wiki `?all=1`) and the Office admin console now need the suite
   sign-in first (two-factor included). `MAKTAB_LOCAL_LOGIN=open` reopens them
@@ -26,6 +35,15 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Fixed
 
+- An update now waits until every app is healthy; if one is not, it offers to roll
+  back (`MAKTAB_AUTO_ROLLBACK=1` does it unattended). A failed update always prints
+  the rollback command. Images replaced by an update are removed afterwards.
+- An install folder without git still takes a backup before an update.
+- A failed off-server copy is reported as such (the local backup is complete), and
+  old backups are cleaned up before copying.
+- Container log limits are also added to an existing `/etc/docker/daemon.json`.
+- README: removed claims CI could not back up ("every commit passed CI", "tested
+  before each release").
 - A failed backup now stops with an error and never reports success; the
   update refuses to start without a good backup. Restore stops on any database
   error and checks every database came back. It also stops apps of bundles that

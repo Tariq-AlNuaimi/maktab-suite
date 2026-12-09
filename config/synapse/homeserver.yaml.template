@@ -48,7 +48,7 @@ oidc_providers:
     client_id: matrix
     client_secret: "${MATRIX_OIDC_CLIENT_SECRET}"
     scopes: ["openid", "profile", "email"]
-    allow_existing_users: true
+    allow_existing_users: false
     user_mapping_provider:
       config:
         localpart_template: "{{ user.preferred_username }}"

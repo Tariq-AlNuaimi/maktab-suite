@@ -65,7 +65,10 @@ finish() {
   resume; nc_maint off || true
   gpgconf --kill gpg-agent >/dev/null 2>&1 || true
   rm -rf -- "$GNUPGHOME"
-  if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -ne 0 ] && [ "${LOCAL_OK:-0}" = 1 ]; then
+    echo "COPY FAILED (exit $rc): the backup in $DEST is complete, but copying it off this server failed." >&2
+    ping_alert /fail
+  elif [ "$rc" -ne 0 ]; then
     echo "BACKUP FAILED (exit $rc). The folder $DEST is incomplete; do not rely on it." >&2
     ping_alert /fail
   fi
@@ -135,15 +138,7 @@ tar czf - "${files[@]}" | sink "$DEST/secrets.tar.gz"
 (cd "$DEST" && shopt -s nullglob && sha256sum ./*.gz ./*.gpg MANIFEST > SHA256SUMS)
 if [ "$ENCRYPT" = 1 ]; then echo "Backup written to $DEST (encrypted with $KEYFILE)"
 else echo "Backup written to $DEST (NOT encrypted: there is no key file $KEYFILE)"; fi
-
-copy_cmd="$(setting BACKUP_COPY_CMD)"
-if [ -n "$copy_cmd" ]; then
-  name="$(basename "$DEST")"
-  echo "-> copying off this server"
-  bash -c "$(printf '%s' "$copy_cmd" | sed "s#{dir}#$DEST#g; s#{name}#$name#g")"
-else
-  echo "Copy it off this server (or set BACKUP_COPY_CMD; see the top of this script)."
-fi
+LOCAL_OK=1
 
 # Clean up ./backups (never other folders): keep the newest BACKUP_KEEP nightly
 # backups and the newest 3 taken before updates; remove failed ones (no
@@ -164,5 +159,14 @@ if [ -d ./backups ]; then
     done
   if [ "$keep" -gt 0 ] 2>/dev/null; then prune '2*' "$keep"; fi
   prune 'before-update-*' 3
+fi
+
+copy_cmd="$(setting BACKUP_COPY_CMD)"
+if [ -n "$copy_cmd" ]; then
+  name="$(basename "$DEST")"
+  echo "-> copying off this server"
+  bash -c "$(printf '%s' "$copy_cmd" | sed "s#{dir}#$DEST#g; s#{name}#$name#g")"
+else
+  echo "Copy it off this server (or set BACKUP_COPY_CMD; see the top of this script)."
 fi
 ping_alert ""

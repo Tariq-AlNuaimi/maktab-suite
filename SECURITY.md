@@ -23,7 +23,8 @@ upstream issue exploitable, that part is in scope.
 - Keep `MAKTAB_LOCAL_LOGIN=sso` (the default) so the apps' own admin sign-in pages stay
   behind the suite sign-in; use `open` only while repairing single sign-on.
 - Keep `MAKTAB_MEET_ACCESS=sso` unless guests without an account must join meetings.
-- Keep a copy of `backup.key` off the server; never store it next to the backups.
+- Keep a copy of `backup.key` off the server, and never next to the backups you copy
+  off it (the copy on the server is needed for the nightly backups).
 - Deactivate departing users instead of deleting them, and never reuse a username:
   apps link accounts by username.
 - Only trusted users should create Grist documents, or enable its gVisor sandbox.

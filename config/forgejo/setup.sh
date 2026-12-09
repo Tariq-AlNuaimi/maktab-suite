@@ -10,7 +10,8 @@ fj() { forgejo --config "$CONF" "$@"; }
 if fj admin user list --admin | awk '{print $2}' | grep -qx forgejo-admin; then
   echo "ok   admin exists"
 else
-  fj admin user create --admin --username forgejo-admin --email "$ADMIN_EMAIL" \
+  # an address of its own, so no suite account is matched to it by e-mail
+  fj admin user create --admin --username forgejo-admin --email "forgejo-admin@noreply.$DOMAIN" \
     --password "$FORGEJO_ADMIN_PASSWORD" --must-change-password=false
   echo "ok   admin created"
 fi
