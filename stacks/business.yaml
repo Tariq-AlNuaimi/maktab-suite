@@ -71,6 +71,9 @@ services:
         "--database=maktab",
         "--db-filter=^maktab$$",
         "--no-database-list",
+        # Odoo keeps up to 64 database connections by default; the database
+        # server is shared by every app, so keep its share small.
+        "--db_maxconn=16",
       ]
     volumes:
       - odoo-data:/var/lib/odoo

@@ -60,6 +60,10 @@ services:
   postgres:
     image: ${POSTGRES_IMAGE}
     restart: unless-stopped
+    # One database server for every app. The default limit (100 connections) runs
+    # out with all bundles on: apps that connect per request (Authentik, Nextcloud)
+    # then fail with errors while apps holding a pool keep working.
+    command: ["postgres", "-c", "max_connections=400"]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh}
