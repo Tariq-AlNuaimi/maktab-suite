@@ -9,6 +9,14 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Security
 
+- The apps' own admin sign-in pages (Odoo `?local=1`, Drive `?direct=1`, Code
+  `?local=1`, Wiki `?all=1`) and the Office admin console now need the suite
+  sign-in first (two-factor included). `MAKTAB_LOCAL_LOGIN=open` reopens them
+  while single sign-on is being repaired.
+- Meetings are for suite accounts by default (`MAKTAB_MEET_ACCESS=open` for
+  guests).
+- Backups are encrypted with `backup.key` (GnuPG, AES-256), made by the
+  installer and kept out of the backups. Older, unencrypted backups still restore.
 - Two-factor sign-in is required for every account by default (`MAKTAB_MFA=skip` to opt out).
 - The installer refuses the example password from `deploy/cloud-init.yaml`.
 - Odoo links a suite account to an existing Odoo user only on an exact e-mail

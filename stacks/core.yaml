@@ -177,6 +177,8 @@ services:
       - traefik.http.middlewares.strip-identity.headers.customrequestheaders.X-authentik-name=
       - traefik.http.middlewares.strip-identity.headers.customrequestheaders.X-authentik-uid=
       - traefik.http.middlewares.sso.chain.middlewares=strip-identity,authentik
+      # `open`: no suite sign-in (MAKTAB_LOCAL_LOGIN=open, MAKTAB_MEET_ACCESS=open)
+      - traefik.http.middlewares.open.chain.middlewares=strip-identity
       # every protected host also needs the outpost callback path
       - traefik.http.routers.auth-outpost.rule=HostRegexp(`^.+\.${DOMAIN}$$`) && PathPrefix(`/outpost.goauthentik.io/`)
       - traefik.http.routers.auth-outpost.entrypoints=websecure

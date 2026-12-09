@@ -87,6 +87,11 @@ services:
       - traefik.http.middlewares.bar-erp.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.erp.middlewares=bar-erp
       - traefik.http.routers.erp.entrypoints=websecure
+      # Odoo's own password form (/web/login?local=1) only after the suite sign-in
+      - traefik.http.routers.erp-login.rule=Host(`erp.${DOMAIN}`) && Path(`/web/login`)
+      - traefik.http.routers.erp-login.entrypoints=websecure
+      - traefik.http.routers.erp-login.service=erp
+      - traefik.http.routers.erp-login.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-erp
       - traefik.http.services.erp.loadbalancer.server.port=8069
 
   chatwoot:

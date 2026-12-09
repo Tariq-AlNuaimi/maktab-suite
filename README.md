@@ -216,6 +216,12 @@ in `.env` to copy each backup elsewhere automatically, for example
 Backblaze, Google Drive and others). The copy holds your secrets: use an encrypted
 remote (rclone `crypt`) or a private bucket.
 
+**Encryption.** Every file of a backup except its `MANIFEST` and checksums is encrypted
+with `backup.key` (the installer makes it; `BACKUP_KEY_FILE` points elsewhere). The key
+is not inside the backups, so copy it somewhere safe off the server, such as a password
+manager: a lost key means unreadable backups. To restore on another server, put the
+key file there and run `./scripts/restore.sh --key <file> <backup-dir>`.
+
 ### Rolling back an update
 
 If something is wrong after an update, the installer's last lines show the exact
@@ -249,8 +255,19 @@ The `db-init` service creates its database automatically.
 - Every suite account can open every gateway app. Admin tools keep a second
   lock: Mail admin needs the Stalwart admin password and the AI assistant has its
   own admin account. Create accounts only for people you trust with the suite.
-- Jitsi rooms are open to anyone with the link. For authenticated meetings, enable
-  Jitsi's JWT or internal auth (`ENABLE_AUTH`).
+- The apps' own admin sign-in pages (Odoo, Drive, Code, Wiki) and the Office admin
+  console open only after the suite sign-in, so they are behind two-factor sign-in
+  too. If single sign-on is broken, `MAKTAB_LOCAL_LOGIN=open` in `.env` (then
+  `docker compose up -d`) opens them until you set it back. The apps' APIs (WebDAV,
+  Odoo's external API, Git over HTTPS) still accept their own passwords and tokens.
+- Meetings (`meet.`) are for suite accounts only. `MAKTAB_MEET_ACCESS=open` lets
+  anyone with a room link in (guests, and the Jitsi phone apps, which cannot use the
+  suite sign-in).
+- Backups are encrypted (GnuPG, AES-256) with `backup.key`, which the installer
+  creates and which is never part of a backup: keep a copy off the server.
+- Apps match suite accounts by username. Do not rename a suite account or reuse
+  the username of a deleted one: the new person would get the old person's data in
+  Drive, Chat and Code. Deactivate people instead of deleting them.
 - Traefik reads the Docker socket (read-only). On hardened hosts, use a socket proxy.
 - Every app container shares one internal Docker network. Grist trusts the e-mail
   header the gateway sets, so a compromised container on that network could act as

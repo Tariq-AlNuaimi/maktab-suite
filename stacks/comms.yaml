@@ -103,7 +103,9 @@ services:
       - traefik.http.middlewares.bar-meet.plugin.maktabbar.app=meet
       - traefik.http.middlewares.bar-meet.plugin.maktabbar.domain=${DOMAIN}
       - traefik.http.middlewares.bar-meet.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
-      - traefik.http.routers.meet.middlewares=bar-meet
+      # Only suite accounts can open meetings (MAKTAB_MEET_ACCESS=open lets
+      # anyone with the link in, guests included; the phone apps need that too)
+      - traefik.http.routers.meet.middlewares=${MAKTAB_MEET_ACCESS:-sso}@docker,bar-meet
       - traefik.http.routers.meet.entrypoints=websecure
       - traefik.http.services.meet.loadbalancer.server.port=80
 

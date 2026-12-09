@@ -245,7 +245,7 @@ if [ "$LOCAL" = 0 ]; then
   export DEBIAN_FRONTEND=noninteractive
   if command -v apt-get >/dev/null 2>&1; then
     apt-get update -qq
-    apt-get install -y -qq ca-certificates curl git openssl ufw cron unattended-upgrades >/dev/null
+    apt-get install -y -qq ca-certificates curl git gnupg openssl ufw cron unattended-upgrades >/dev/null
     ok "System packages"
   else
     warn "Not a Debian/Ubuntu server: make sure curl, git, openssl and Docker are installed."
@@ -438,6 +438,12 @@ if [ "$LOCAL" = 0 ]; then
 fi
 
 # ---------- 7. backups + security updates ----------
+# Backups are encrypted with this key; it is never part of a backup itself.
+NEW_KEY=0
+if [ ! -f backup.key ] && command -v gpg >/dev/null 2>&1; then
+  (umask 077; openssl rand -base64 48 > backup.key)
+  NEW_KEY=1
+fi
 if [ "$LOCAL" = 0 ] && [ "$BACKUPS" = 1 ] && [ -d /etc/cron.d ]; then
   cat > /etc/cron.d/maktab-backup <<EOF
 # Maktab Suite: nightly backup at 02:30; backup.sh keeps the newest BACKUP_KEEP (14).
@@ -480,7 +486,8 @@ Sign in (SSO):   https://auth.$DOMAIN   user: akadmin   password: $PASSWORD
 One sign-in opens Drive, Chat, Tasks, Wiki, Design, Code and Business (Odoo).
 
 Each app also has its own admin account with its own password. You rarely need
-them: they are for recovery when single sign-on is down.
+them. Their sign-in pages open only after the suite sign-in; if that is broken,
+set MAKTAB_LOCAL_LOGIN=open in .env, run docker compose up -d, and set it back after.
   Drive (Nextcloud)  https://cloud.$DOMAIN/login?direct=1    admin / $(envget NEXTCLOUD_ADMIN_PASSWORD)
   Business (Odoo)    https://erp.$DOMAIN/web/login?local=1   $(envget ADMIN_EMAIL) / $(envget ODOO_ADMIN_PASSWORD)
   Code (Forgejo)     https://git.$DOMAIN/user/login?local=1  forgejo-admin / $(envget FORGEJO_ADMIN_PASSWORD)
@@ -507,6 +514,10 @@ SUDO="sudo "; [ "$LOCAL" = 1 ] && SUDO=""
 case ",$BUNDLES," in *,business,*|*,all,*) echo "  Business:  in https://erp.$DOMAIN, set your company and country (Oman) in Settings." ;; esac
 case ",$BUNDLES," in *,comms,*|*,all,*) echo "  Mail:      finish setup at https://mailadmin.$DOMAIN and add the DNS records it shows." ;; esac
 echo "  Update later by running this again: ${SUDO}bash $INSTALL_DIR/install.sh"
+if [ "$NEW_KEY" = 1 ]; then
+  echo "  Backups:   encrypted with $INSTALL_DIR/backup.key. Copy that file somewhere safe OFF"
+  echo "             this server now (a password manager): without it no backup can be restored."
+fi
 if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] \
   && [ "$MAKTAB_PREV_REF" != "$(git rev-parse HEAD 2>/dev/null)" ]; then
   echo "  Something wrong after this update? Roll back to the version before it:"

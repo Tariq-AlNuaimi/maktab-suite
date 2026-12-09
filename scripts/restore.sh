@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Restore a backup made by scripts/backup.sh onto this server.
 #
-# Usage:  ./scripts/restore.sh [--with-settings] <backup-dir>
+# Usage:  ./scripts/restore.sh [--with-settings] [--key <file>] <backup-dir>
+#
+# An encrypted backup (files ending in .gpg) needs the key file it was made with:
+# BACKUP_KEY_FILE from the settings, else ./backup.key, or --key <file>.
 #
 # Works on the same server or a fresh one: clone the repository, put the
 # backup folder on the server, then run this. It
@@ -19,15 +22,41 @@ umask 077
 cd "$(dirname "$0")/.."
 SETTINGS="${MAKTAB_SETTINGS_FILE:-.env}"
 WITH_SETTINGS=0
-if [ "${1:-}" = --with-settings ]; then WITH_SETTINGS=1; shift; fi
+KEYFILE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --with-settings) WITH_SETTINGS=1; shift ;;
+    --key) KEYFILE="${2:-}"; shift 2 ;;
+    *) break ;;
+  esac
+done
 SRC="${1:-}"
-[ -n "$SRC" ] && [ -d "$SRC" ] || { echo "Usage: $0 [--with-settings] <backup-dir>" >&2; exit 1; }
+[ -n "$SRC" ] && [ -d "$SRC" ] || { echo "Usage: $0 [--with-settings] [--key <file>] <backup-dir>" >&2; exit 1; }
+if [ -z "$KEYFILE" ] && [ -f "$SETTINGS" ]; then KEYFILE="$(sed -n 's/^BACKUP_KEY_FILE=//p' "$SETTINGS" | tail -n 1)"; fi
+KEYFILE="${KEYFILE:-backup.key}"
+export GNUPGHOME; GNUPGHOME="$(mktemp -d)"
+# read <file> from the backup, decrypting <file>.gpg
+src() {
+  if [ -f "$1.gpg" ]; then
+    gpg --batch --quiet --pinentry-mode loopback --no-symkey-cache --passphrase-file "$KEYFILE" -d "$1.gpg"
+  else cat "$1"; fi
+}
 SRC="$(cd "$SRC" && pwd)"
-on_exit() { local rc=$?; [ "$rc" -eq 0 ] || echo "RESTORE FAILED (exit $rc). Fix the error above and run it again." >&2; }
+on_exit() {
+  local rc=$?
+  gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+  rm -rf -- "$GNUPGHOME"
+  [ "$rc" -eq 0 ] || echo "RESTORE FAILED (exit $rc). Fix the error above and run it again." >&2
+}
 trap on_exit EXIT
 
 echo "-> checking the backup"
 (cd "$SRC" && sha256sum -c --quiet SHA256SUMS)
+if [ -f "$SRC/secrets.tar.gz.gpg" ]; then
+  [ -f "$KEYFILE" ] || { echo "This backup is encrypted. Put its key file at $KEYFILE or use --key <file>." >&2; exit 1; }
+  command -v gpg >/dev/null 2>&1 || { echo "This backup is encrypted: install gpg first (apt install gnupg)." >&2; exit 1; }
+  src "$SRC/secrets.tar.gz" | tar tzf - >/dev/null || { echo "Could not decrypt the backup with $KEYFILE (wrong key?)." >&2; exit 1; }
+fi
 
 if [ -f "$SRC/MANIFEST" ]; then
   made_with="$(sed -n 's/^suite_commit=//p' "$SRC/MANIFEST")"
@@ -45,7 +74,7 @@ fi
 secret_lines() { grep -E '^[A-Z0-9_]*(PASSWORD|SECRET|KEY|TOKEN|SALT)[A-Z0-9_]*=' "$1" | sort || true; }
 if [ -f "$SETTINGS" ] && [ "$WITH_SETTINGS" != 1 ]; then
   tmp="$(mktemp -d)"
-  tar xzf "$SRC/secrets.tar.gz" -C "$tmp"
+  src "$SRC/secrets.tar.gz" | tar xzf - -C "$tmp"
   theirs="$(find "$tmp" -type f ! -name credentials.txt | head -n 1)"
   # a secret set on both sides with different values (names only are printed)
   differ="$(awk -F= 'NR == FNR { a[$1] = substr($0, index($0, "=") + 1); next }
@@ -69,12 +98,12 @@ fi
 
 if [ ! -f "$SETTINGS" ]; then
   echo "-> restoring settings and credentials"
-  tar xzf "$SRC/secrets.tar.gz"
+  src "$SRC/secrets.tar.gz" | tar xzf -
 elif [ "$WITH_SETTINGS" = 1 ]; then
   keep="$SETTINGS.before-restore-$(date +%Y%m%d-%H%M%S)"
   cp -p "$SETTINGS" "$keep"
   echo "-> using the backup's settings and credentials (this server's were saved as $keep)"
-  tar xzf "$SRC/secrets.tar.gz"
+  src "$SRC/secrets.tar.gz" | tar xzf -
 else
   echo "-> keeping this server's settings file (its secrets match the backup's)"
 fi
@@ -90,11 +119,12 @@ if [ -n "$leftover" ]; then docker stop $leftover >/dev/null; fi
 docker compose up --no-start >/dev/null   # (re)creates every volume, empty if new
 
 echo "-> volumes"
-for f in "$SRC"/maktab_*.tar.gz; do
+for f in "$SRC"/maktab_*.tar.gz "$SRC"/maktab_*.tar.gz.gpg; do
   [ -e "$f" ] || continue
+  f="${f%.gpg}"
   vol="$(basename "$f" .tar.gz)"
-  docker run --rm -i -v "$vol":/v "$ALPINE" \
-    sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v' < "$f"
+  src "$f" | docker run --rm -i -v "$vol":/v "$ALPINE" \
+    sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v'
   echo "   $vol"
 done
 
@@ -112,7 +142,7 @@ docker compose exec -T postgres psql -q -U postgres -d postgres -c \
 # The dump drops and recreates every database. Two errors are expected and
 # harmless: the connected admin role cannot drop or re-create itself.
 log="$(mktemp)"
-gunzip -c "$SRC/postgres.sql.gz" | docker compose exec -T postgres psql -q -U postgres -d postgres >/dev/null 2>"$log"
+src "$SRC/postgres.sql.gz" | gunzip -c | docker compose exec -T postgres psql -q -U postgres -d postgres >/dev/null 2>"$log"
 unexpected="$(grep -E '^(psql:.*)?ERROR' "$log" \
   | grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true)"
 if [ -n "$unexpected" ]; then
@@ -122,7 +152,7 @@ if [ -n "$unexpected" ]; then
 fi
 rm -f "$log"
 # every database in the backup must exist again
-expected="$(gunzip -c "$SRC/postgres.sql.gz" | sed -n 's/^CREATE DATABASE \([^ ]*\) .*/\1/p' | tr -d '"' | sort)"
+expected="$(src "$SRC/postgres.sql.gz" | gunzip -c | sed -n 's/^CREATE DATABASE \([^ ]*\) .*/\1/p' | tr -d '"' | sort)"
 present="$(docker compose exec -T postgres psql -tA -U postgres -d postgres -c 'SELECT datname FROM pg_database' | sort)"
 missing="$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$present") | grep . || true)"
 [ -z "$missing" ] || { echo "These databases did not come back: $missing" >&2; exit 1; }

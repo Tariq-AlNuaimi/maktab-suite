@@ -51,6 +51,11 @@ services:
       - traefik.http.middlewares.bar-git.plugin.maktabbar.domain=${DOMAIN}
       - traefik.http.middlewares.bar-git.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.git.middlewares=git-sso,bar-git
+      # Forgejo's own password form (/user/login?local=1) only after the suite sign-in
+      - traefik.http.routers.git-login.rule=Host(`git.${DOMAIN}`) && Path(`/user/login`)
+      - traefik.http.routers.git-login.entrypoints=websecure
+      - traefik.http.routers.git-login.service=git
+      - traefik.http.routers.git-login.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,git-sso,bar-git
       # The sign-in page goes straight to the suite's sign-in. The local admin form
       # stays reachable at /user/login?local=1
       - traefik.http.middlewares.git-sso.redirectregex.regex=^https://git\.([^/]+)/user/login(\?redirect_to=[^&]*)?$$

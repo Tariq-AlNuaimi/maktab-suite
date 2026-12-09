@@ -5,6 +5,8 @@
 #   secrets.tar.gz       the settings file and credentials.txt (needed to restore)
 #   MANIFEST             the suite version (git commit) and app versions backed up
 #   SHA256SUMS           checksums, checked by restore.sh
+# Each file but MANIFEST and SHA256SUMS is encrypted when there is a key file
+# (see "Encryption" below); the encrypted files end in .gpg.
 #
 # Usage:   ./scripts/backup.sh [target-dir]      (default: ./backups/<timestamp>)
 # Restore: ./scripts/restore.sh <backup-dir>     (see README.md, "Backups")
@@ -21,6 +23,7 @@
 #   BACKUP_KEEP       how many nightly backups to keep in ./backups (default 14; 0 keeps all)
 #   BACKUP_MIN_FREE_GB  refuse to start with less free space than this (default 5),
 #                     or than the last backup's size plus a fifth, whichever is more
+#   BACKUP_KEY_FILE   key file that encrypts the backups (default ./backup.key)
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -28,6 +31,25 @@ SETTINGS="${MAKTAB_SETTINGS_FILE:-.env}"
 setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
 ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"
 ALERT_URL="$(setting BACKUP_ALERT_URL)"
+# Encryption: with a key file (BACKUP_KEY_FILE, default ./backup.key, made by the
+# installer), every file except MANIFEST and SHA256SUMS is encrypted (GnuPG,
+# AES-256) and ends in .gpg. The key is never part of a backup: keep a copy of
+# it off this server, or the backups cannot be restored.
+KEYFILE="$(setting BACKUP_KEY_FILE)"; KEYFILE="${KEYFILE:-backup.key}"
+gpg_run() { gpg --batch --quiet --pinentry-mode loopback --no-symkey-cache --passphrase-file "$KEYFILE" "$@"; }
+ENCRYPT=0
+if [ -f "$KEYFILE" ]; then
+  command -v gpg >/dev/null 2>&1 || { echo "BACKUP FAILED: $KEYFILE exists but gpg is not installed (apt install gnupg)." >&2; exit 1; }
+  ENCRYPT=1
+elif [ -n "$(setting BACKUP_KEY_FILE)" ]; then
+  echo "BACKUP FAILED: the key file $KEYFILE (BACKUP_KEY_FILE) does not exist." >&2; exit 1
+fi
+# write stdin to <file>, encrypted to <file>.gpg when there is a key
+sink() { if [ "$ENCRYPT" = 1 ]; then gpg_run --yes --symmetric --cipher-algo AES256 --compress-algo none -o "$1.gpg"; else cat > "$1"; fi; }
+# read <file> back (decrypting <file>.gpg)
+src() { if [ -f "$1.gpg" ]; then gpg_run -d "$1.gpg"; else cat "$1"; fi; }
+export GNUPGHOME; GNUPGHOME="$(mktemp -d)"
+
 DEST="${1:-./backups/$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$DEST"
 DEST="$(cd "$DEST" && pwd)"
@@ -41,6 +63,8 @@ ping_alert() { if [ -n "$ALERT_URL" ]; then curl -fsS -m 10 --retry 3 -o /dev/nu
 finish() {
   local rc=$?
   resume; nc_maint off || true
+  gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+  rm -rf -- "$GNUPGHOME"
   if [ "$rc" -ne 0 ]; then
     echo "BACKUP FAILED (exit $rc). The folder $DEST is incomplete; do not rely on it." >&2
     ping_alert /fail
@@ -71,9 +95,9 @@ if nc_running; then
 fi
 
 echo "-> databases"
-docker compose exec -T postgres pg_dumpall -U postgres --clean --if-exists | gzip > "$DEST/postgres.sql.gz"
+docker compose exec -T postgres pg_dumpall -U postgres --clean --if-exists | gzip | sink "$DEST/postgres.sql.gz"
 # a dump that stopped early has no completion marker
-gunzip -c "$DEST/postgres.sql.gz" | tail -n 5 | grep -q "PostgreSQL database cluster dump complete" \
+src "$DEST/postgres.sql.gz" | gunzip -c | tail -n 5 | grep -q "PostgreSQL database cluster dump complete" \
   || { echo "The database dump is incomplete." >&2; exit 1; }
 
 echo "-> volumes"
@@ -88,9 +112,9 @@ for vol in $(docker volume ls --format '{{.Name}}' | grep '^maktab_' | grep -v '
   if [ -n "$paused" ]; then docker pause $paused >/dev/null; fi
   # streamed out, so the file belongs to whoever runs the backup, with umask 077
   # (fast compression keeps the pause short)
-  docker run --rm -v "$vol":/v:ro "$ALPINE" sh -c 'set -o pipefail; tar cf - -C /v . | gzip -1' > "$DEST/$vol.tar.gz"
+  docker run --rm -v "$vol":/v:ro "$ALPINE" sh -c 'set -o pipefail; tar cf - -C /v . | gzip -1' | sink "$DEST/$vol.tar.gz"
   resume
-  gzip -t "$DEST/$vol.tar.gz"
+  src "$DEST/$vol.tar.gz" | gzip -t
   echo "   $vol"
 done
 nc_maint off || true
@@ -98,7 +122,7 @@ nc_maint off || true
 echo "-> settings and secrets"
 files=("$SETTINGS")
 if [ -f credentials.txt ]; then files+=(credentials.txt); fi
-tar czf "$DEST/secrets.tar.gz" "${files[@]}"
+tar czf - "${files[@]}" | sink "$DEST/secrets.tar.gz"
 
 # What was running, so a bad update can be rolled back to exactly this
 # (README.md, "Rolling back an update").
@@ -108,8 +132,9 @@ tar czf "$DEST/secrets.tar.gz" "${files[@]}"
   grep -E '^[A-Z_]+_(IMAGE|TAG)=' "$SETTINGS" || true
 } > "$DEST/MANIFEST"
 
-(cd "$DEST" && sha256sum ./*.gz MANIFEST > SHA256SUMS)
-echo "Backup written to $DEST"
+(cd "$DEST" && shopt -s nullglob && sha256sum ./*.gz ./*.gpg MANIFEST > SHA256SUMS)
+if [ "$ENCRYPT" = 1 ]; then echo "Backup written to $DEST (encrypted with $KEYFILE)"
+else echo "Backup written to $DEST (NOT encrypted: there is no key file $KEYFILE)"; fi
 
 copy_cmd="$(setting BACKUP_COPY_CMD)"
 if [ -n "$copy_cmd" ]; then

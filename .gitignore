@@ -13,3 +13,4 @@ config/odoo/addons/*
 !config/odoo/addons/maktab_suite/
 __pycache__/
 *.pyc
+backup.key

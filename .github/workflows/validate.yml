@@ -100,7 +100,9 @@ jobs:
           # a file in an app volume, too
           docker run --rm -v maktab_vikunja-files:/v alpine:3.24.4 sh -c 'echo before > /v/ci-check.txt'
           ./scripts/backup.sh backups/ci
-          test -s backups/ci/postgres.sql.gz && test -s backups/ci/secrets.tar.gz
+          # encrypted with the key the installer made: no readable gzip in the backup
+          test -s backups/ci/postgres.sql.gz.gpg && test -s backups/ci/secrets.tar.gz.gpg
+          ! gzip -t backups/ci/secrets.tar.gz.gpg 2>/dev/null
           (cd backups/ci && sha256sum -c --quiet SHA256SUMS)
           grep -qx "suite_commit=$(git rev-parse HEAD)" backups/ci/MANIFEST
           # change both, then restore: the backup's values must come back

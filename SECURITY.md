@@ -20,7 +20,12 @@ upstream issue exploitable, that part is in scope.
 - Upgrade images regularly. Versions are pinned in `.env`, so read release notes first.
 - Keep two-factor sign-in required (the default; the `maktab-mfa` stage of the
   `maktab-sign-in` flow). Do not set `MAKTAB_MFA=skip` on a server reachable from the internet.
-- Restrict Jitsi rooms (`ENABLE_AUTH`) if meetings must not be open to anyone with the link.
+- Keep `MAKTAB_LOCAL_LOGIN=sso` (the default) so the apps' own admin sign-in pages stay
+  behind the suite sign-in; use `open` only while repairing single sign-on.
+- Keep `MAKTAB_MEET_ACCESS=sso` unless guests without an account must join meetings.
+- Keep a copy of `backup.key` off the server; never store it next to the backups.
+- Deactivate departing users instead of deleting them, and never reuse a username:
+  apps link accounts by username.
 - Only trusted users should create Grist documents, or enable its gVisor sandbox.
 - Backups run nightly. Set `BACKUP_COPY_CMD` to copy them off the server and
   `BACKUP_ALERT_URL` to be told when one fails. Test `./scripts/restore.sh` on a spare server.

@@ -47,6 +47,11 @@ services:
       - traefik.http.middlewares.bar-cloud.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.cloud.entrypoints=websecure
       - traefik.http.routers.cloud.middlewares=cloud-dav,bar-cloud
+      # Nextcloud's own password form (/login?direct=1) only after the suite sign-in
+      - traefik.http.routers.cloud-login.rule=Host(`cloud.${DOMAIN}`) && (Path(`/login`) || Path(`/index.php/login`))
+      - traefik.http.routers.cloud-login.entrypoints=websecure
+      - traefik.http.routers.cloud-login.service=cloud
+      - traefik.http.routers.cloud-login.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-cloud
       - traefik.http.middlewares.cloud-dav.redirectregex.regex=^https://(.*)/.well-known/(?:card|cal)dav
       - traefik.http.middlewares.cloud-dav.redirectregex.replacement=https://$${1}/remote.php/dav/
       - traefik.http.middlewares.cloud-dav.redirectregex.permanent=true
@@ -75,6 +80,11 @@ services:
       - traefik.enable=true
       - traefik.http.routers.office.rule=Host(`office.${DOMAIN}`)
       - traefik.http.routers.office.entrypoints=websecure
+      # The admin console needs the suite sign-in as well as its own password
+      - traefik.http.routers.office-admin.rule=Host(`office.${DOMAIN}`) && (PathPrefix(`/browser/dist/admin`) || PathPrefix(`/cool/adminws`) || PathPrefix(`/cool/getMetrics`))
+      - traefik.http.routers.office-admin.entrypoints=websecure
+      - traefik.http.routers.office-admin.service=office
+      - traefik.http.routers.office-admin.middlewares=sso@docker
       - traefik.http.services.office.loadbalancer.server.port=9980
 
   stirling-pdf:
