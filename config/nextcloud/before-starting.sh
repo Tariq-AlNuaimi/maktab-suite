@@ -19,6 +19,9 @@ occ user_oidc:provider Authentik \
   --mapping-display-name=name \
   --mapping-email=email >/dev/null || echo "warn: Maktab sign-in not configured"
 
+# No Nextcloud welcome tour on first sign-in (Drive is one app of the suite).
+occ app:disable firstrunwizard >/dev/null 2>&1 || true
+
 # Maktab look: name, colours, logo, and links back to the portal.
 occ app:enable theming >/dev/null 2>&1 || true
 occ theming:config name "${SUITE_NAME:-Maktab Suite}" || true
