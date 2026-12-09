@@ -226,11 +226,23 @@ the installer already ran there, add `--with-settings`: the restored apps need t
 backup's secrets, and restore refuses to mix them). CI runs a whole backup,
 change and restore cycle on every push (with the `productivity` bundle).
 
-A backup on the same disk does not survive losing the server. Set `BACKUP_COPY_CMD`
-in `.env` to copy each backup elsewhere automatically, for example
-`BACKUP_COPY_CMD=rclone copy {dir} myremote:maktab/{name}` (rclone supports S3,
-Backblaze, Google Drive and others). The copy holds your secrets: use an encrypted
-remote (rclone `crypt`) or a private bucket.
+A backup on the same disk does not survive losing the server. Set `BACKUP_REPOSITORY`
+in `.env` to a [restic](https://restic.net) repository (S3-compatible storage,
+Backblaze B2, a restic REST server, or a mounted disk) and every backup is also sent
+there. Only what changed since the last backup is uploaded, everything is encrypted with
+`backup.key`, and the repository keeps daily, weekly and monthly backups
+(`BACKUP_REPOSITORY_KEEP`). To restore from it, on this server or a new one:
+
+```sh
+./scripts/offsite.sh list                           # backups in the repository
+./scripts/offsite.sh fetch latest backups/offsite   # or a name from the list
+sudo ./scripts/restore.sh backups/offsite
+```
+
+restic runs in its own container, so nothing extra is installed. CI sends a backup to a
+repository, fetches it back and restores it on every push. If you prefer your own tool,
+`BACKUP_COPY_CMD` runs a command on each backup folder instead, for example
+`rclone copy {dir} myremote:maktab/{name}`.
 
 **Encryption.** Every file of a backup except its `MANIFEST` and checksums is encrypted
 with `backup.key` (the installer makes it; `BACKUP_KEY_FILE` points elsewhere). The key

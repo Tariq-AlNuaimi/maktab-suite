@@ -28,5 +28,5 @@ upstream issue exploitable, that part is in scope.
 - Deactivate departing users instead of deleting them, and never reuse a username:
   apps link accounts by username.
 - Only trusted users should create Grist documents, or enable its gVisor sandbox.
-- Backups run nightly. Set `BACKUP_COPY_CMD` to copy them off the server and
+- Backups run nightly, encrypted. Set `BACKUP_REPOSITORY` to send them off the server and
   `BACKUP_ALERT_URL` to be told when one fails. Test `./scripts/restore.sh` on a spare server.

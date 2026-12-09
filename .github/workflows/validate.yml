@@ -100,6 +100,8 @@ jobs:
           sql ci_check "CREATE TABLE t (v text); INSERT INTO t VALUES ('before')"
           # a file in an app volume, too
           docker run --rm -v maktab_vikunja-files:/v alpine:3.24.4 sh -c 'echo before > /v/ci-check.txt'
+          # also sent to an off-site (restic) repository, here a folder
+          echo "BACKUP_REPOSITORY=/tmp/maktab-offsite" >> .env
           ./scripts/backup.sh backups/ci
           # encrypted with the key the installer made: no readable gzip in the backup
           test -s backups/ci/postgres.sql.gz.gpg && test -s backups/ci/secrets.tar.gz.gpg
@@ -121,6 +123,17 @@ jobs:
           code=000
           for _ in $(seq 1 60); do code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve auth.maktab.localhost:443:127.0.0.1 https://auth.maktab.localhost/-/health/live/ || true); [ "$code" = 200 ] && break; sleep 5; done
           echo "auth after restore -> $code"; [ "$code" = 200 ]
+      - name: Restore from the off-site repository
+        run: |
+          sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          ./scripts/offsite.sh list | grep -q ' ci$'
+          ! ./scripts/offsite.sh fetch no-such-backup /tmp/none
+          ./scripts/offsite.sh fetch latest backups/from-offsite
+          ! gzip -t backups/from-offsite/secrets.tar.gz.gpg 2>/dev/null
+          sql ci_check "UPDATE t SET v = 'after'"
+          MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/from-offsite
+          [ "$(sql ci_check 'SELECT v FROM t')" = before ]
+          ./scripts/offsite.sh check
       - name: An update refuses to run without a backup
         run: |
           docker compose stop postgres

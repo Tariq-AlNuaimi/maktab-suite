@@ -163,10 +163,13 @@ crontab -e
 30 2 * * * cd ~/maktab-suite && ./scripts/backup.sh >> ~/maktab-backup.log 2>&1
 ```
 
-**Copy backups off the server**: set `BACKUP_COPY_CMD` in `.env` (for example
-`rclone copy {dir} myremote:maktab/{name}`) and each backup is copied after it
-is written. The copy contains your secrets, so use an encrypted remote (rclone
-`crypt`) or a private bucket. Test a restore on a spare server once.
+**Send backups off the server**: set `BACKUP_REPOSITORY` in `.env` to a restic
+repository (for example `s3:https://s3.eu-central-1.amazonaws.com/my-bucket/maktab`
+with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`) and each backup is sent there,
+incremental and encrypted with `backup.key`. Keep a copy of `backup.key` off the
+server. Test a restore on a spare server once: copy the repository settings and the
+key there, then `./scripts/offsite.sh fetch latest backups/offsite` and
+`sudo ./scripts/restore.sh --with-settings backups/offsite`.
 
 ## 9. Updates
 

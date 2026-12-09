@@ -9,6 +9,11 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Added
 
+- Off-site backups with restic: set `BACKUP_REPOSITORY` (S3, B2, a REST server or a
+  disk) and every backup is also sent there, incremental and encrypted with the
+  backup key, with daily, weekly and monthly retention. `scripts/offsite.sh` lists,
+  fetches (into a folder `restore.sh` restores) and checks them. CI covers the round
+  trip.
 - Release channel: `MAKTAB_CHANNEL=stable` (the default) installs and updates to the
   newest release tag only if every CI check passed on it (and, once a signers list
   ships in `.github/release-signers`, only if the tag is signed by a key in it); `main` follows the branch; `hold` freezes the code (set

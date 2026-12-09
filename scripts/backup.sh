@@ -15,7 +15,9 @@
 # is never reported as written (and stops install.sh from updating).
 #
 # Settings (in the settings file):
-#   BACKUP_COPY_CMD   copy each backup off this server, e.g.
+#   BACKUP_REPOSITORY send each backup to a restic repository off this server:
+#                     incremental, deduplicated and encrypted (scripts/offsite.sh)
+#   BACKUP_COPY_CMD   or copy each backup folder off this server yourself, e.g.
 #                     rclone copy {dir} myremote:maktab-backups/{name}
 #   BACKUP_SKIP_VOLUMES  volumes not to copy (default maktab_ollama: AI models)
 #   BACKUP_ALERT_URL  pinged on success, and with /fail appended on failure
@@ -162,11 +164,15 @@ if [ -d ./backups ]; then
 fi
 
 copy_cmd="$(setting BACKUP_COPY_CMD)"
+if [ -n "$(setting BACKUP_REPOSITORY)" ]; then
+  echo "-> sending it off this server (scripts/offsite.sh)"
+  ./scripts/offsite.sh push "$DEST"
+fi
 if [ -n "$copy_cmd" ]; then
   name="$(basename "$DEST")"
   echo "-> copying off this server"
   bash -c "$(printf '%s' "$copy_cmd" | sed "s#{dir}#$DEST#g; s#{name}#$name#g")"
-else
-  echo "Copy it off this server (or set BACKUP_COPY_CMD; see the top of this script)."
+elif [ -z "$(setting BACKUP_REPOSITORY)" ]; then
+  echo "Copy it off this server (or set BACKUP_REPOSITORY; see the top of this script)."
 fi
 ping_alert ""
