@@ -32,6 +32,9 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Fixed
 
+- Mail (Stalwart 1.x) kept its messages and settings outside the suite's volume, so
+  backups missed them and a restore lost them. They now live in the `stalwart` and
+  `stalwart-config` volumes; an update moves them there once.
 - The deployment checklist no longer asks for settings that are already the
   default (two-factor sign-in, Meet behind the sign-in, the Docker socket proxy).
 

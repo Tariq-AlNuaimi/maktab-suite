@@ -43,7 +43,9 @@ services:
       - "993:993"
       - "4190:4190"
     volumes:
-      - stalwart:/opt/stalwart
+      # the mail store and the settings the setup wizard saves (both backed up)
+      - stalwart:/var/lib/stalwart
+      - stalwart-config:/etc/stalwart
     labels:
       - traefik.enable=true
       - traefik.http.routers.mailadmin.rule=Host(`mailadmin.${DOMAIN}`)
@@ -299,6 +301,7 @@ services:
 
 volumes:
   stalwart:
+  stalwart-config:
   jitsi-web:
   jitsi-prosody:
   synapse:

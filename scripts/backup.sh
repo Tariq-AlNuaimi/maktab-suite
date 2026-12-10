@@ -152,7 +152,7 @@ copy_live() { # <volume>
     set -o pipefail
     # files that change while they are read are fine here: the delta has them
     { tar --listed-incremental="/snap/$0" --no-check-device --numeric-owner \
-        --warning=no-file-changed --warning=no-file-removed --warning=no-file-shrunk \
+        --warning=no-file-changed --warning=no-file-removed --warning=no-file-shrank \
         -cf - -C /v . || [ $? -eq 1 ]; } | gzip -1' "$1" | sink "$DEST/$1.tar.gz"
   src "$DEST/$1.tar.gz" | gzip -t
 }

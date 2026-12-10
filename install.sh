@@ -560,6 +560,24 @@ esac
 step "Downloading and starting the apps (the first time takes 5-20 minutes)"
 old_images=""; [ "$UPDATE" = 1 ] && old_images="$(docker compose images -q 2>/dev/null | sort -u || true)"
 docker compose pull -q || warn "Some downloads failed; starting with what is already here."
+# Stalwart 1.x keeps its mail and settings in /var/lib/stalwart and /etc/stalwart;
+# installs before December 2026 mounted the suite's volume elsewhere, so they sit in
+# unnamed volumes that backups miss. Move them into the named ones once.
+if [ "$UPDATE" = 1 ]; then
+  sw="$(docker compose ps -aq stalwart 2>/dev/null || true)"
+  if [ -n "$sw" ] && ! docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' "$sw" | grep -q '/opt/stalwart'; then sw=""; fi
+  if [ -n "$sw" ]; then
+    docker stop "$sw" >/dev/null 2>&1 || true
+    docker volume create --label com.docker.compose.project=maktab \
+      --label com.docker.compose.volume=stalwart-config maktab_stalwart-config >/dev/null
+    docker run --rm --volumes-from "$sw" -v maktab_stalwart-config:/new-etc "$(envget ALPINE_IMAGE)" sh -c '
+      set -e
+      # /opt/stalwart (the named volume) is unused by 1.x; it becomes /var/lib/stalwart
+      cp -a /var/lib/stalwart/. /opt/stalwart/
+      cp -a /etc/stalwart/. /new-etc/'
+    ok "Moved the mail server's data into the backed-up volumes"
+  fi
+fi
 # A brand-new volume shared by two containers can race on first start; retry.
 # On an update, restart every app: settings files mounted into an app are only read
 # when it starts. (Data stays in the volumes.)
