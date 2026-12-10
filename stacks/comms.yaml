@@ -234,7 +234,7 @@ services:
   docuseal:
     image: ${DOCUSEAL_IMAGE}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:3000/up || exit 1"]
+      test: ["CMD", "ruby", "-rnet/http", "-e", "r = Net::HTTP.get_response(URI('http://localhost:3000/up'), {'Host' => ENV['HOST'].to_s, 'X-Forwarded-Proto' => 'https'}); exit(r.code == '200')"]
       interval: 30s
       timeout: 10s
       retries: 5

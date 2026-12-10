@@ -110,9 +110,10 @@ services:
   chatwoot:
     image: ${CHATWOOT_IMAGE}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:3000/api || exit 1"]
+      # /api answers with the version; slow while the app is busy, so allow 25 seconds
+      test: ["CMD", "ruby", "-rnet/http", "-e", "h = Net::HTTP.new('localhost', 3000); h.read_timeout = 25; exit(h.get('/api').code == '200')"]
       interval: 30s
-      timeout: 10s
+      timeout: 30s
       retries: 5
       start_period: 300s
     restart: unless-stopped
