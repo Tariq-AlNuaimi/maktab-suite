@@ -10,8 +10,9 @@ Servers on the default channel (`MAKTAB_CHANNEL=stable`) install a release only 
    it can sign the next. A first install checks against the list in the copy it was
    started from. `release.yml` also refuses to publish a tag that is not signed.
 
-**The signers file does not exist yet.** Until a release ships one, servers check CI
-but not signatures. Add the maintainer's key (below) before the first release.
+`.github/release-signers` lists the maintainer's key. `.github/ci/release-path.sh`
+(run by CI) tests that the stable channel installs a signed release and refuses an
+unsigned tag, a lightweight tag and a tag signed by another key.
 
 ## Cutting a release
 
@@ -23,13 +24,13 @@ but not signatures. Add the maintainer's key (below) before the first release.
    ```sh
    git config gpg.format ssh
    git config user.signingkey ~/.ssh/id_ed25519.pub
-   git tag -s vX.Y.Z -m "vX.Y.Z"
-   git verify-tag vX.Y.Z   # needs gpg.ssh.allowedSignersFile=.github/release-signers
+   git tag -s vX.Y.Z -m "vX.Y.Z" <commit>
+   git -c gpg.ssh.allowedSignersFile=.github/release-signers verify-tag vX.Y.Z
    git push origin vX.Y.Z
    ```
 
-4. `.github/workflows/release.yml` checks CI on that commit again and publishes the
-   GitHub release with that version's CHANGELOG section.
+4. `.github/workflows/release.yml` checks CI on that commit and the signature again,
+   and publishes the GitHub release with that version's CHANGELOG section.
 
 ## Adding or removing a signer
 

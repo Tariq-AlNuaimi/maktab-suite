@@ -197,7 +197,7 @@ Which version is "new" depends on `MAKTAB_CHANNEL` in `.env`:
 
 | Channel            | What an update installs                                                                                                                                                          |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stable` (default) | The newest release tag (`vX.Y.Z`), and only if every CI check passed on that commit and, once the suite ships a signers list (`.github/release-signers`), signed by a key in it. |
+| `stable` (default) | The newest release tag (`vX.Y.Z`), and only if every CI check passed on that commit and its tag is signed by a key in `.github/release-signers`. |
 | `main`             | The latest commit on `main` (for testing; may be broken).                                                                                                                        |
 | `hold`             | Nothing: the code stays where it is (set automatically after a rolled-back update).                                                                                              |
 
@@ -403,10 +403,10 @@ What that means for you:
 
 - Try it on a spare server first, and test a restore before you rely on it.
 - Servers install **releases whose commit passed CI** by default (`MAKTAB_CHANNEL=stable`,
-  see [Updates](#updates)). Once the suite ships a list of release signers
-  (`.github/release-signers`), the release tag must also be signed by one of them,
-  checked against the list the server already has (a first install trusts the list
-  in the copy it was started from).
+  see [Updates](#updates)), and only if the release tag is signed by a key in
+  `.github/release-signers`, checked against the list the server already has (a
+  first install trusts the list in the copy it was started from). Until the first
+  release is published, servers follow `main` and say so.
   How releases are cut and signed: [.github/RELEASING.md](.github/RELEASING.md).
   To stop updates entirely, set `MAKTAB_CHANNEL=hold`.
 - An update always takes a backup first and tells you how to roll back

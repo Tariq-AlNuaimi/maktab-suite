@@ -7,6 +7,10 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
+First tagged and signed release.
+
 ### Changed
 
 - Off-site backups end with an `INDEX` of their files and checksums. A backup whose
@@ -64,9 +68,21 @@ version adds apps or features, a **patch** version fixes things. Re-run
   ships in `.github/release-signers`, only if the tag is signed by a key in it); `main` follows the branch; `hold` freezes the code (set
   automatically after a rolled-back update). Tag pushes publish a GitHub release only
   for commits that passed CI.
+- `BACKUP_ALERT_URL`: ping a monitor (for example healthchecks.io) after each
+  backup, and on failure. The nightly backup log keeps every run.
+- CI checks that data written before a backup is back after the restore.
+- Rolling back an update: each backup records the suite version and app versions
+  (`MANIFEST`); `restore.sh --with-settings` restores the settings from the
+  backup too; the installer prints the rollback command after an update.
+- Backups keep the newest `BACKUP_KEEP` (14) and refuse to start on a nearly
+  full disk (`BACKUP_MIN_FREE_GB`). The backup log is rotated.
+- Container logs are rotated (20 MB x 5 per app) on new servers.
 
 ### Security
 
+- Releases are signed. `.github/release-signers` lists the SSH key allowed to sign
+  release tags; servers on the stable channel refuse a release whose tag it did not
+  sign, and `release.yml` refuses to publish one. CI tests that path.
 - Odoo's and Drive's password-reset pages (and Odoo's sign-up) need the suite
   sign-in too, like their sign-in pages.
 - Webmail, the Wiki's API (where a password sign-in can also be sent), Sign's own
@@ -150,18 +166,6 @@ version adds apps or features, a **patch** version fixes things. Re-run
 - The optional Odoo add-ons (OCA, OpenEduCat) are fetched at reviewed commits,
   not branch heads; a failed fetch is reported.
 
-### Added
-
-- `BACKUP_ALERT_URL`: ping a monitor (for example healthchecks.io) after each
-  backup, and on failure. The nightly backup log keeps every run.
-- CI checks that data written before a backup is back after the restore.
-- Rolling back an update: each backup records the suite version and app versions
-  (`MANIFEST`); `restore.sh --with-settings` restores the settings from the
-  backup too; the installer prints the rollback command after an update.
-- Backups keep the newest `BACKUP_KEEP` (14) and refuse to start on a nearly
-  full disk (`BACKUP_MIN_FREE_GB`). The backup log is rotated.
-- Container logs are rotated (20 MB x 5 per app) on new servers.
-
 ## [0.1.0] - 2026-12-09
 
 First public version (not tagged on GitHub; `main` at that date).
@@ -193,5 +197,6 @@ version's settings (image pins and new secrets) properly.
   tightened to exact releases after 0.1.0).
 - Updates take a backup first and keep image versions you changed yourself.
 
-[Unreleased]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Tariq-AlNuaimi/maktab-suite/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Tariq-AlNuaimi/maktab-suite/releases/tag/v0.1.0

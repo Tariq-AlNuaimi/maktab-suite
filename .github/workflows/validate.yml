@@ -29,7 +29,9 @@ jobs:
           print(len(d["entries"]), "blueprint entries")
           PY
       - name: Shell scripts
-        run: shellcheck install.sh scripts/*.sh config/postgres/init-dbs.sh config/nextcloud/post-installation.sh config/nextcloud/before-starting.sh config/forgejo/setup.sh config/synapse/start.sh config/element/25-maktab-config.sh config/jitsi/maktab-titles.sh
+        run: shellcheck install.sh scripts/*.sh config/postgres/init-dbs.sh config/nextcloud/post-installation.sh config/nextcloud/before-starting.sh config/forgejo/setup.sh config/synapse/start.sh config/element/25-maktab-config.sh config/jitsi/maktab-titles.sh .github/ci/*.sh
+      - name: Stable channel installs only signed releases
+        run: bash .github/ci/release-path.sh
       - name: Maktab bar is up to date
         run: |
           python3 config/traefik/make-bar.py
