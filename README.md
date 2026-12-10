@@ -197,7 +197,7 @@ Which version is "new" depends on `MAKTAB_CHANNEL` in `.env`:
 
 | Channel            | What an update installs                                                                                                                                                          |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stable` (default) | The newest release tag (`vX.Y.Z`), and only if every CI check passed on that commit and its tag is signed by a key in `.github/release-signers`. |
+| `stable` (default) | The next release tag (`vX.Y.Z`), one release at a time until the newest, each only if every CI check passed on its commit and its tag is signed by a key in `.github/release-signers`. |
 | `main`             | The latest commit on `main` (for testing; may be broken).                                                                                                                        |
 | `hold`             | Nothing: the code stays where it is (set automatically after a rolled-back update).                                                                                              |
 
@@ -205,12 +205,16 @@ Until the first release is published, `stable` follows `main` and says so. A loc
 to the suite's files stops an update until you commit or undo it.
 Every image is pinned to an exact release tag in `.env` (`*_IMAGE`, `*_TAG`;
 Excalidraw, which publishes no releases, is pinned by digest). An update moves only the versions you left at the default; a
-version you changed yourself is kept and reported. Nextcloud and Odoo must move one
-major version at a time. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+version you changed yourself is kept and reported. An update never skips a release:
+each one is applied, backed up before and checked after, in turn. It refuses, before
+changing anything, a PostgreSQL or Odoo major version change and a Nextcloud jump of
+more than one major version: those need the manual steps in
+[docs/DEPLOY.md](docs/DEPLOY.md#9-updates). See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 After the restart, the installer waits until every app is running and healthy. If one
-is not, it offers to roll back (or does so by itself with `MAKTAB_AUTO_ROLLBACK=1`),
-and a failed update always prints the rollback command. Images an update replaced are
+is not, it rolls back: by itself when nobody is at the terminal (cron, cloud-init), after
+asking otherwise (`MAKTAB_AUTO_ROLLBACK=1` or `0` decides without asking), and sets
+`MAKTAB_CHANNEL=hold`. A failed update always prints the rollback command. Images an update replaced are
 removed once every app is healthy.
 
 **Backups.** The installer schedules `scripts/backup.sh` every night at 02:30 and keeps

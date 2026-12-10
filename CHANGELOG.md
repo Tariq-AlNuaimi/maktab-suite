@@ -13,6 +13,13 @@ version adds apps or features, a **patch** version fixes things. Re-run
   (`NEXTCLOUD_MEM_LIMIT`); the office bundle now asks for 6 GB of RAM in all.
 - The installer ends with a warning when backups stay on the server only or
   nobody is told of problems (`BACKUP_REPOSITORY`, `MONITOR_URL`).
+- Updates go one release at a time, each backed up before and checked after, until
+  the newest, so no release's upgrade steps are skipped.
+- An update refuses, before changing anything, a PostgreSQL or Odoo major version
+  change and a Nextcloud jump of more than one major version (DEPLOY.md, section 9).
+- An update whose apps stay unhealthy rolls back by itself when nobody is at the
+  terminal; at a terminal the default answer is now to roll back
+  (`MAKTAB_AUTO_ROLLBACK=0` keeps the new version).
 
 ### Fixed
 

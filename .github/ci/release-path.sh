@@ -93,6 +93,45 @@ sign trusted v1.0.11
 use_release "$work/server" hold "$work/signers"
 at v1.0.10
 
+echo "== an update moves one release at a time"
+git -C "$work/server" -c advice.detachedHead=false checkout -q v1.0.0
+use_release "$work/server" stable "$work/signers" step
+at v1.0.10
+use_release "$work/server" stable "$work/signers" step
+at v1.0.11
+use_release "$work/server" stable "$work/signers" step
+at v1.0.11
+(cd "$work/server" && [ -z "$(next_tag)" ])
+
+echo "== an update refuses a step that is not signed, without moving"
+next six
+git -C "$work/src" tag -a v1.0.12 -m v1.0.12 && git -C "$work/src" push -q origin v1.0.12
+if (use_release "$work/server" stable "$work/signers" step) 2> "$work/err"; then echo "FAIL: unsigned step installed" >&2; exit 1; fi
+grep -q 'not signed by a release signer' "$work/err"
+at v1.0.11
+
+echo "== app versions that cannot jump by themselves are refused"
+envget() { sed -n "s/^$1=//p" "$work/env"; }
+mkdir -p "$work/jump" && cd "$work/jump" && git init -q -b main .
+printf '%s\n' POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg17 NEXTCLOUD_IMAGE=nextcloud:32.0.1-apache ODOO_IMAGE=odoo:19.0-20261203 > .env.example
+git add .env.example && git commit -q -m old
+MAKTAB_PREV_REF="$(git rev-parse HEAD)"; export MAKTAB_PREV_REF
+cp .env.example "$work/env"
+check_jumps() { # <expected substring or ""> then .env.example lines
+  local want="$1"; shift; printf '%s\n' "$@" > .env.example
+  got="$(version_jumps)"
+  if [ -z "$want" ]; then [ -z "$got" ] || { echo "unexpected: $got" >&2; exit 1; }
+  else grep -q "$want" <<<"$got" || { echo "expected '$want', got '$got'" >&2; exit 1; }; fi
+}
+check_jumps "" POSTGRES_IMAGE=pgvector/pgvector:0.8.8-pg17 NEXTCLOUD_IMAGE=nextcloud:33.0.2-apache ODOO_IMAGE=odoo:19.0-20270101
+check_jumps "Nextcloud 32 -> 34" POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg17 NEXTCLOUD_IMAGE=nextcloud:34.0.0-apache ODOO_IMAGE=odoo:19.0-20261203
+check_jumps "PostgreSQL 17 -> 18" POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg18 NEXTCLOUD_IMAGE=nextcloud:32.0.1-apache ODOO_IMAGE=odoo:19.0-20261203
+check_jumps "Odoo 19 -> 20" POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg17 NEXTCLOUD_IMAGE=nextcloud:32.0.1-apache ODOO_IMAGE=odoo:20.0-20270101
+# a version the admin chose is theirs: not checked
+sed -i 's/^NEXTCLOUD_IMAGE=.*/NEXTCLOUD_IMAGE=nextcloud:31.0.0-apache/' "$work/env"
+check_jumps "" POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg17 NEXTCLOUD_IMAGE=nextcloud:34.0.0-apache ODOO_IMAGE=odoo:19.0-20261203
+cd "$here"
+
 echo "== the repository's own signers file parses"
 [ "$(grep -cv '^#' "$here/.github/release-signers")" -ge 1 ]
 grep -v '^#' "$here/.github/release-signers" | while read -r label ns key; do

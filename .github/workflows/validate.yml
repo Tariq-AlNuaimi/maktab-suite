@@ -317,13 +317,14 @@ jobs:
           grep -q "Every app is running" /tmp/update.log
           [ "$(sql ci_check 'SELECT v FROM t')" = before-update ]
           sql ci_check "UPDATE t SET v = 'after-update'"
-      - name: An update whose apps stay unhealthy rolls back by itself
+      - name: An update whose apps stay unhealthy rolls back by itself (nobody at the terminal)
         run: |
           sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
           sql ci_check "UPDATE t SET v = 'before-auto'"
           # the update breaks one app (a health check that always fails)
           printf 'services:\n  vikunja:\n    healthcheck:\n      test: ["CMD", "/nonexistent"]\n      interval: 5s\n      retries: 1\n      start_period: 0s\n' > /tmp/broken.yaml
-          ! COMPOSE_FILE=compose.yaml:/tmp/broken.yaml MAKTAB_AUTO_ROLLBACK=1 MAKTAB_CHANNEL=hold \
+          # no MAKTAB_AUTO_ROLLBACK: rolling back is the default without a terminal
+          ! COMPOSE_FILE=compose.yaml:/tmp/broken.yaml MAKTAB_CHANNEL=hold \
             bash install.sh --local --yes > /tmp/auto.log 2>&1
           tail -n 5 /tmp/auto.log
           grep -q "Rolled back to" /tmp/auto.log

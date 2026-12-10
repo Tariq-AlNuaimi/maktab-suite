@@ -44,8 +44,39 @@ usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 # A release is only installed if its commit passed CI on GitHub, and, once the
 # repository lists release signers (.github/release-signers), only if its tag is
 # signed by one of them, checked against the list the server already has.
-latest_tag() { # in a git checkout with tags fetched
-  git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true
+release_tags() { # in a git checkout with tags fetched, oldest first
+  git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V || true
+}
+latest_tag() { release_tags | tail -n 1; }
+next_tag() { # the release after the newest one this checkout contains (none: the latest)
+  local cur
+  cur="$(git tag -l 'v*' --merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+  if [ -z "$cur" ]; then latest_tag; return; fi
+  release_tags | awk -v c="$cur" 'found { print; exit } $0 == c { found = 1 }'
+}
+major_of() { # <setting> <image>: the major version that matters for upgrades, or ""
+  case "$1" in
+    POSTGRES_IMAGE) printf '%s' "$2" | sed -n 's/.*-pg\([0-9][0-9]*\).*/\1/p' ;;
+    NEXTCLOUD_IMAGE|ODOO_IMAGE) printf '%s' "${2##*:}" | sed -n 's/^\([0-9][0-9]*\).*/\1/p' ;;
+  esac
+}
+version_jumps() { # app versions this update would move further than the app can go by itself
+  local k cur new_v old_v a b prev_example
+  prev_example="$(git show "$MAKTAB_PREV_REF:.env.example" 2>/dev/null || true)"
+  for k in POSTGRES_IMAGE NEXTCLOUD_IMAGE ODOO_IMAGE; do
+    cur="$(envget "$k")"
+    new_v="$(sed -n "s/^$k=//p" .env.example | tail -n 1)"
+    old_v="$(printf '%s\n' "$prev_example" | sed -n "s/^$k=//p" | tail -n 1)"
+    # only versions this update moves (yours stay as they are)
+    [ -n "$cur" ] && [ -n "$new_v" ] && [ "$cur" = "$old_v" ] || continue
+    a="$(major_of "$k" "$cur")"; b="$(major_of "$k" "$new_v")"
+    [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] || continue
+    case "$k" in
+      POSTGRES_IMAGE) printf '\n  - PostgreSQL %s -> %s needs a database dump and restore' "$a" "$b" ;;
+      ODOO_IMAGE) printf '\n  - Odoo %s -> %s needs its database migrated (OpenUpgrade)' "$a" "$b" ;;
+      NEXTCLOUD_IMAGE) [ "$b" -eq $((a + 1)) ] || printf '\n  - Nextcloud %s -> %s skips a major version (it moves one at a time)' "$a" "$b" ;;
+    esac
+  done
 }
 github_repo() { printf '%s' "$REPO_URL" | sed -n 's#^https://github.com/\([^/]*/[^/.]*\)\(\.git\)\{0,1\}$#\1#p'; }
 ci_passed() { # <commit>: every CI check on GitHub finished successfully
@@ -61,15 +92,18 @@ signature_ok() { # <tag> <allowed-signers file, or "">
   [ -n "$2" ] || return 0
   git -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$2" verify-tag "$1" >/dev/null 2>&1
 }
-use_release() { # <dir> <channel> <signers file>: check out the release to run
+use_release() { # <dir> <channel> <signers file> [step]: check out the release to run
+  # A first install takes the latest release; an update ("step") takes the next
+  # one, so no release's upgrade steps are skipped (it then carries on to the next).
   local tag sha
   case "$2" in hold) return 0 ;; main) git -C "$1" checkout -q main && git -C "$1" pull -q --ff-only; return ;; esac
   git -C "$1" fetch -q --tags --force origin
-  tag="$(cd "$1" && latest_tag)"
-  if [ -z "$tag" ]; then
+  if [ -z "$(cd "$1" && latest_tag)" ]; then
     warn "No release has been published yet; following the main branch."
     git -C "$1" checkout -q main && git -C "$1" pull -q --ff-only; return
   fi
+  if [ "${4:-}" = step ]; then tag="$(cd "$1" && next_tag)"; else tag="$(cd "$1" && latest_tag)"; fi
+  [ -n "$tag" ] || return 0   # already on the latest release
   sha="$(git -C "$1" rev-parse "$tag^{commit}")"
   ci_passed "$sha" || die "Release $tag has not passed CI on GitHub (or GitHub could not be asked); nothing was changed. Try again later."
   (cd "$1" && signature_ok "$tag" "$3") || die "Release $tag is not signed by a release signer known to this server; nothing was changed."
@@ -208,7 +242,7 @@ if [ "$UPDATE" = 1 ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
     # the release signers this server already trusts (never the new version's list)
     signers=""
     if [ -f .github/release-signers ]; then signers="$(mktemp)"; cp .github/release-signers "$signers"; fi
-    use_release "$SELF_DIR" "$channel" "$signers"
+    use_release "$SELF_DIR" "$channel" "$signers" step
     [ -n "$signers" ] && rm -f "$signers"
     if [ "$(git rev-parse HEAD)" = "$prev" ]; then ok "Already the latest version"; else ok "Code updated to $(git describe --tags --always)"; fi
   fi
@@ -472,6 +506,16 @@ if [ "$UPDATE" = 0 ]; then
   set_env ACME_EMAIL "$EMAIL"
   ok "Generated a fresh secret for every app"
 else
+  # Some apps cannot jump versions by themselves: refuse before anything changes.
+  if [ -n "${MAKTAB_PREV_REF:-}" ]; then
+    jumps="$(version_jumps)"
+    if [ -n "$jumps" ]; then
+      git checkout -q "$MAKTAB_PREV_REF"
+      trap - EXIT
+      die "This update cannot be applied automatically, so nothing was changed:$jumps
+  See docs/DEPLOY.md, section 9 (Updates), for the manual steps."
+    fi
+  fi
   # add settings introduced by newer versions, with fresh secrets where needed
   added=0
   while IFS= read -r line; do
@@ -573,7 +617,10 @@ if [ -z "$bad" ]; then
   fi
 elif [ -n "${MAKTAB_UPDATED:-}" ] && [ -n "${MAKTAB_PRE_BACKUP:-}" ]; then
   warn "After the update these apps are not healthy: $bad (see: docker compose logs <name>)"
-  if [ "${MAKTAB_AUTO_ROLLBACK:-}" = 1 ] || { [ -n "$TTY" ] && ! confirm "Keep this version anyway (No = roll back now)?"; }; then
+  # Roll back unless told not to (MAKTAB_AUTO_ROLLBACK=0); at a terminal, ask first.
+  rb="${MAKTAB_AUTO_ROLLBACK:-}"
+  if [ -z "$rb" ]; then rb=1; [ -n "$TTY" ] && { confirm "Roll back to the version before the update now?" || rb=0; }; fi
+  if [ "$rb" = 1 ]; then
     step "Rolling back to the version before the update"
     # this version's restore.sh reads the backup it just made, whatever the old one knew
     newest_restore="$(mktemp)"; cp scripts/restore.sh "$newest_restore"
@@ -704,4 +751,17 @@ if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] \
   echo "  Something wrong after this update? Roll back to the version before it:"
   echo "    cd $INSTALL_DIR && git checkout $MAKTAB_PREV_REF && ${SUDO}./scripts/restore.sh --with-settings $MAKTAB_PRE_BACKUP"
   echo "  and set MAKTAB_CHANNEL=hold in .env until a fixed release is out."
+fi
+# An update moves one release at a time; carry on while a newer one is out.
+if [ -n "${MAKTAB_PREV_REF:-}" ] && [ "$MAKTAB_PREV_REF" != "$(git rev-parse HEAD 2>/dev/null)" ] \
+  && [ "${MAKTAB_CHANNEL:-$(envget MAKTAB_CHANNEL)}" != hold ] && [ "${MAKTAB_CHANNEL:-$(envget MAKTAB_CHANNEL)}" != main ]; then
+  nxt="$(next_tag)"
+  if [ -n "$nxt" ]; then
+    echo
+    ok "Release $nxt is next: updating to it now"
+    trap - EXIT
+    exec 9>&-
+    exec env -u MAKTAB_UPDATED -u MAKTAB_PREV_REF -u MAKTAB_PRE_BACKUP -u MAKTAB_LOCKED \
+      bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
+  fi
 fi

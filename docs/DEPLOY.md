@@ -210,13 +210,27 @@ Either way, keep `backup.key` and the storage's admin credentials off this serve
   `/etc/docker/daemon.json` (only if that file did not exist). On a manual install,
   add `"log-opts": {"max-size": "20m", "max-file": "5"}` there.
 - **The suite:** run `sudo bash install.sh` again in the install folder. It
-  backs up first (and refuses if it cannot), fetches the new version, adds any new settings and secrets,
+  backs up first (and refuses if it cannot), fetches the next release, adds any new settings and secrets,
   moves image versions you left at the default, keeps the ones you changed, and
-  restarts the apps.
+  restarts the apps. It then carries on with the release after that, one at a time,
+  until it reaches the newest. If an app is unhealthy afterwards it rolls back (by
+  itself when nobody is at the terminal) and stops on `MAKTAB_CHANNEL=hold`.
 - **One app by hand:** change its `*_IMAGE` line in `.env`, read that project's
   release notes, run `./scripts/backup.sh`, then
   `docker compose pull <service> && docker compose up -d <service>`.
-- **Nextcloud and Odoo** must move one major version at a time.
+- **Version changes an app cannot make by itself.** The installer refuses these
+  before changing anything, and you do them by hand, after `./scripts/backup.sh`:
+  - *Nextcloud* moves one major version at a time: set `NEXTCLOUD_IMAGE` to the
+    newest release of the next major, run `docker compose up -d nextcloud`, wait
+    until it is healthy, and repeat.
+  - *PostgreSQL* major versions (`POSTGRES_IMAGE`, `-pgNN`): every database is in
+    the backup's dumps. Check the backup first, then stop the suite
+    (`docker compose down`), remove the old database files
+    (`docker volume rm maktab_postgres`), set the new image and run
+    `./scripts/restore.sh` with that backup: it starts the new PostgreSQL and loads them.
+  - *Odoo* major versions need the database migrated with
+    [OpenUpgrade](https://github.com/OCA/OpenUpgrade) on a copy first; until then
+    keep `ODOO_IMAGE` on the current major (an update leaves a version you set alone).
 - **Rolling back:** `git checkout <commit>` (from the backup's `MANIFEST`), then
   `./scripts/restore.sh --with-settings backups/before-update-<date>`; see the
   README, "Rolling back an update".
