@@ -51,7 +51,7 @@ and OmanNet) ship with the suite as an Odoo module: install _Payment Provider: T
 | Bundle           | Apps                                                                                                                                        | Approx. RAM |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | core (always on) | Gateway, SSO, PostgreSQL, Valkey, portal                                                                                                    | 2 GB        |
-| `office`         | Drive, Calendar, Contacts, Notes, Boards (Nextcloud) · Docs/Sheets/Slides (Collabora) · PDF tools · Records (Grist) · Diagrams · Whiteboard | 3 GB        |
+| `office`         | Drive, Calendar, Contacts, Notes, Boards (Nextcloud) · Docs/Sheets/Slides (Collabora) · PDF tools · Records (Grist) · Diagrams · Whiteboard | 5 GB        |
 | `comms`          | Mail server + webmail · Meet (Jitsi) · Chat (Matrix/Element) · Sign (DocuSeal)                                                              | 3 GB        |
 | `productivity`   | Tasks & Projects (Vikunja) · Wiki (Wiki.js) · Survey (LimeSurvey)                                                                           | 1 GB        |
 | `business`       | Odoo: Accounting, Invoicing, CRM, Inventory, POS, HR, Website · Help Desk (Chatwoot)                                                        | 3 GB        |
@@ -64,7 +64,7 @@ and OmanNet) ship with the suite as an Odoo module: install _Payment Provider: T
 
 The RAM column is what the installer adds up and checks before it starts. For the
 server to buy (RAM, vCPU and disk per bundle mix), see
-[docs/DEPLOY.md](docs/DEPLOY.md#1-choose-a-server): office + comms needs about 8 GB
+[docs/DEPLOY.md](docs/DEPLOY.md#1-choose-a-server): office + comms needs about 10 GB
 RAM and 4 vCPU; `all` needs **16 GB minimum, 32 GB recommended**, plus disk for your files.
 
 ---

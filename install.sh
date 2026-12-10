@@ -252,7 +252,7 @@ PRESETS=(
 need_gb() { # rough RAM in GB for a bundle list
   local b=",$1," gb=2
   case "$b" in *,all,*) echo 32; return ;; esac
-  case "$b" in *,office,*) gb=$((gb + 2)) ;; esac
+  case "$b" in *,office,*) gb=$((gb + 4)) ;; esac
   case "$b" in *,comms,*) gb=$((gb + 3)) ;; esac
   case "$b" in *,productivity,*) gb=$((gb + 1)) ;; esac
   case "$b" in *,business,*) gb=$((gb + 3)) ;; esac
@@ -691,6 +691,13 @@ echo "  Update later by running this again: ${SUDO}bash $INSTALL_DIR/install.sh"
 if [ "$NEW_KEY" = 1 ]; then
   echo "  Backups:   encrypted with $INSTALL_DIR/backup.key. Copy that file somewhere safe OFF"
   echo "             this server now (a password manager): without it no backup can be restored."
+fi
+if [ "$LOCAL" = 0 ] && [ -z "$(envget BACKUP_REPOSITORY)" ]; then
+  warn "Backups stay on this server only: a lost disk loses them too. Set BACKUP_REPOSITORY"
+  echo "             in .env to send each one off the server (docs/DEPLOY.md, Off-site backups)."
+fi
+if [ "$LOCAL" = 0 ] && [ -z "$(envget MONITOR_URL)" ]; then
+  warn "Nobody is told when something breaks: set MONITOR_URL in .env (scripts/check.sh)."
 fi
 if [ -n "${MAKTAB_PRE_BACKUP:-}" ] && [ -n "${MAKTAB_PREV_REF:-}" ] \
   && [ "$MAKTAB_PREV_REF" != "$(git rev-parse HEAD 2>/dev/null)" ]; then

@@ -45,7 +45,8 @@ services:
       timeout: 10s
       retries: 5
       start_period: 300s
-    mem_limit: 2g
+    # about 50 active users; raise for more (NEXTCLOUD_MEM_LIMIT in .env)
+    mem_limit: ${NEXTCLOUD_MEM_LIMIT:-4g}
     labels:
       - traefik.enable=true
       - traefik.http.routers.cloud.rule=Host(`cloud.${DOMAIN}`)

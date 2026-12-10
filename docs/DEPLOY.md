@@ -21,8 +21,8 @@ this guide is the manual route, and explains what the installer does.
 
 | Bundles you want                         | RAM   | vCPU | Disk           |
 | ---------------------------------------- | ----- | ---- | -------------- |
-| `office` only                            | 4 GB  | 2    | 40 GB + files  |
-| `office,comms`                           | 8 GB  | 4    | 60 GB + files  |
+| `office` only                            | 6 GB  | 2    | 40 GB + files  |
+| `office,comms`                           | 10 GB | 4    | 60 GB + files  |
 | `office,comms,productivity,business,dev` | 16 GB | 6    | 100 GB + files |
 | `all` (includes the local AI)            | 32 GB | 8    | 150 GB + files |
 
@@ -115,8 +115,8 @@ Optional Odoo add-ons (contracts and subscriptions, field service):
 2. Click **Sign in** and log in as `akadmin` with `AUTHENTIK_BOOTSTRAP_PASSWORD`
    from `.env`. Change this password straight away (**Settings → Password**).
 3. In Authentik, open **Admin → Directory → Users** and create your users.
-   Turn on two-factor authentication for administrators
-   (**Settings → MFA devices**).
+   Everyone is asked to set up two-factor sign-in (an authenticator app or a
+   security key) the first time they sign in (`MAKTAB_MFA` in `.env`).
 4. Finish the one setup the suite cannot do for you: Stalwart's mail setup
    wizard at `https://mailadmin.example.om` (see the README's **First sign-in**
    table). Odoo's database, Wiki, Sign and Help Desk are created on the first
@@ -223,14 +223,16 @@ Either way, keep `backup.key` and the storage's admin credentials off this serve
 
 ## 10. Hardening checklist
 
-- [ ] `akadmin` password changed; MFA on for every administrator.
+- [ ] `akadmin` password changed, and two-factor sign-in set up for it.
 - [ ] SSH: key login only (`PasswordAuthentication no`), root login off.
 - [ ] Only the ports in step 3 are open.
-- [ ] Off-site backups run nightly, and one restore has been tested.
-- [ ] Jitsi: enable authentication (`ENABLE_AUTH`) if meetings must not be
-      open to anyone with the link.
+- [ ] Off-site backups run nightly (`BACKUP_REPOSITORY`), and one restore has
+      been tested on another machine.
+- [ ] `MONITOR_URL` is set, so someone is told when an app, the disk, the
+      certificate or a backup fails.
+- [ ] Meet stays behind the suite sign-in unless you chose otherwise
+      (`MAKTAB_MEET_ACCESS`).
 - [ ] Grist: only trusted users create documents, or enable gVisor.
-- [ ] Consider a Docker socket proxy for Traefik on high-security hosts.
 
 ## 11. Optional: app hosting on a second server
 

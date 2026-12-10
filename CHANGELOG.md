@@ -7,6 +7,18 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
+### Changed
+
+- Drive (Nextcloud) may use 4 GB of memory, enough for about 50 active users
+  (`NEXTCLOUD_MEM_LIMIT`); the office bundle now asks for 6 GB of RAM in all.
+- The installer ends with a warning when backups stay on the server only or
+  nobody is told of problems (`BACKUP_REPOSITORY`, `MONITOR_URL`).
+
+### Fixed
+
+- The deployment checklist no longer asks for settings that are already the
+  default (two-factor sign-in, Meet behind the sign-in, the Docker socket proxy).
+
 ## [0.1.1] - 2026-12-10
 
 First tagged and signed release.
@@ -203,4 +215,4 @@ version's settings (image pins and new secrets) properly.
 
 [Unreleased]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.1.1...HEAD
 [0.1.1]: https://github.com/Tariq-AlNuaimi/maktab-suite/releases/tag/v0.1.1
-[0.1.0]: https://github.com/Tariq-AlNuaimi/maktab-suite/releases/tag/v0.1.0
+[0.1.0]: https://github.com/Tariq-AlNuaimi/maktab-suite/tree/10d053c
