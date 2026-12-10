@@ -10,8 +10,9 @@ while read -r want method host path; do
   [ -n "${want:-}" ] || continue
   case "$want" in \#*) continue ;; esac
   url="https://$host.$domain$path"
-  # Traefik adds an app's routes once its health check passes: allow a minute
-  for _ in $(seq 1 12); do
+  # right after an install, Traefik adds routes once apps are healthy and the
+  # sign-in service needs a minute or two to load its settings: allow 3 minutes
+  for _ in $(seq 1 36); do
     out="$(curl -sk -o /dev/null -X "$method" -w '%{http_code} %{redirect_url}' --max-time 20 \
       --resolve "$host.$domain:443:127.0.0.1" "$url")"
     code="${out%% *}"; loc="${out#* }"
