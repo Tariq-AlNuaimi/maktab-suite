@@ -11,6 +11,8 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 - Publishing a release waits for checks still running on the tagged commit instead
   of failing, and pushing a tag no longer starts a second CI run.
+- `MAKTAB_CHANNEL=hold bash install.sh` on an installed server is honoured again;
+  the update read the channel from `.env` only. CI tests it with a newer tag present.
 
 ## [0.1.1] - 2026-12-10
 

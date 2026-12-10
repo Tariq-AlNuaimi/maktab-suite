@@ -307,7 +307,12 @@ jobs:
           sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
           git status --short --untracked-files=no
           git checkout -q "$GITHUB_SHA"
+          # a newer "release" exists: MAKTAB_CHANNEL=hold on the command line must still
+          # keep this commit (.env says nothing), so the update neither moves nor refuses
+          git tag v99.0.0 "$PREV"
           MAKTAB_CHANNEL=hold bash install.sh --local --yes 2>&1 | tee /tmp/update.log
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]
+          git tag -d v99.0.0
           ls -d backups/before-update-*
           grep -q "Every app is running" /tmp/update.log
           [ "$(sql ci_check 'SELECT v FROM t')" = before-update ]

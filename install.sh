@@ -53,8 +53,8 @@ ci_passed() { # <commit>: every CI check on GitHub finished successfully
   repo="$(github_repo)"; [ -n "$repo" ] || return 0   # not on GitHub: nothing to ask
   json="$(curl -fsS -m 20 -H 'Accept: application/vnd.github+json' \
     "https://api.github.com/repos/$repo/commits/$1/check-runs?per_page=100")" || return 1
-  conclusions="$(printf '%s' "$json" | grep -o '"conclusion": *"[a-z_]*"' | sed 's/.*"\([a-z_]*\)"$/\1/' | sort -u)"
-  printf '%s' "$json" | grep -qE '"status": *"(queued|in_progress|pending|waiting|requested)"' && return 1
+  conclusions="$(grep -o '"conclusion": *"[a-z_]*"' <<<"$json" | sed 's/.*"\([a-z_]*\)"$/\1/' | sort -u)"
+  grep -qE '"status": *"(queued|in_progress|pending|waiting|requested)"' <<<"$json" && return 1
   [ -n "$conclusions" ] && ! printf '%s\n' "$conclusions" | grep -qvE '^(success|skipped|neutral)$'
 }
 signature_ok() { # <tag> <allowed-signers file, or "">
@@ -196,7 +196,8 @@ if [ "$UPDATE" = 1 ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
     rm -f "$log"
   fi
   prev="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
-  channel="$(envget MAKTAB_CHANNEL)"; channel="${channel:-stable}"
+  # MAKTAB_CHANNEL given on the command line wins over .env, as on a first install
+  channel="${MAKTAB_CHANNEL:-$(envget MAKTAB_CHANNEL)}"; channel="${channel:-stable}"
   if [ ! -d .git ]; then
     warn "This folder is not a git checkout, so the new version cannot be fetched; re-applying this one."
   elif [ "$channel" = hold ]; then
