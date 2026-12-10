@@ -9,6 +9,26 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Changed
 
+- Off-site backups end with an `INDEX` of their files and checksums. A backup whose
+  upload stopped halfway never counts: `offsite.sh fetch` refuses it and checks every
+  file it downloads, and old backups are removed whole, never file by file. Backups
+  sent before this change have no `INDEX`, so the first new backup removes them; take
+  one right after updating.
+- A failed backup or off-site upload is reported to `MONITOR_URL` at once, and
+  `check.sh` keeps reporting it until a backup succeeds (`backups/.status`); it also
+  reports when nothing reached the off-site repository for 26 hours.
+- `backups/` keeps 3 nightly backups when they also go off the server (7 otherwise;
+  was 14). Short of space, a backup removes older ones first, never the newest. If your
+  `.env` sets `BACKUP_KEEP=14`, empty it to use the new default.
+- Backups and updates take turns (`.maktab.lock`), and `check.sh` does not report the
+  apps a running backup or update has paused, unless it runs for over 4 hours.
+- Drive (Nextcloud) is in maintenance mode only while its own data is copied, not for
+  the whole backup.
+- Health checks for Traefik, Nextcloud, Grist, Vikunja, Wiki.js, LimeSurvey, Odoo,
+  Chatwoot, DocuSeal, Roundcube, Jitsi, Penpot, Ollama, the portal and the socket
+  proxy (Authentik, Synapse, Stalwart, Collabora, Mattermost and others have them in
+  their images), so the update health gate and automatic rollback see a broken app,
+  not only a stopped one.
 - Rolling back an update restores with the newest `restore.sh` (it reads every
   backup format), in the installer's automatic rollback, its printed command and the
   README.
@@ -18,6 +38,12 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Added
 
+- `BACKUP_REPOSITORY_NO_FORGET=1` and a guide to off-site storage an intruder on the
+  server cannot delete from (restic REST server in append-only mode, or S3/B2 Object
+  Lock): docs/DEPLOY.md.
+- CI: an off-site upload that stops halfway is refused, a failed upload is reported,
+  paused apps during a backup are not, and an update whose app stays unhealthy rolls
+  back by itself.
 - CI: every bundle but AI installs and becomes healthy; an update from the previous
   commit followed by a rollback brings the data back; single sign-on through the
   gateway works end to end, including group-limited access.

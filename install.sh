@@ -169,6 +169,15 @@ fi
 # settings, secrets and fixes from that version apply to that version's code.
 if [ "$UPDATE" = 1 ] && [ -z "${MAKTAB_UPDATED:-}" ]; then
   step "Updating Maktab Suite"
+  # One backup or update at a time; the lock is held until this update (and the
+  # new version's installer it hands over to) has finished.
+  exec 9>>.maktab.lock
+  if ! flock -n 9; then
+    echo "   waiting for a backup or update that is running now..."
+    flock -w 10800 9 || die "Another backup or update has been running for 3 hours; try again later."
+  fi
+  { : > .maktab.lock; echo "update $(date +%s)"; } >&9
+  export MAKTAB_LOCKED=1
   # No update without a backup to roll back to (README.md, "Rolling back an update").
   pre_backup=""
   if [ "${MAKTAB_SKIP_BACKUP:-}" = 1 ]; then
@@ -591,7 +600,8 @@ if [ ! -f backup.key ] && command -v gpg >/dev/null 2>&1; then
 fi
 if [ "$LOCAL" = 0 ] && [ "$BACKUPS" = 1 ] && [ -d /etc/cron.d ]; then
   cat > /etc/cron.d/maktab-backup <<EOF
-# Maktab Suite: nightly backup at 02:30; backup.sh keeps the newest BACKUP_KEEP (14).
+# Maktab Suite: nightly backup at 02:30; backup.sh keeps the newest BACKUP_KEEP (3, or 7
+# without BACKUP_REPOSITORY).
 # Set BACKUP_REPOSITORY in $INSTALL_DIR/.env to send each backup off the server;
 # scripts/check.sh (below) reports a missed backup to MONITOR_URL.
 30 2 * * * root cd $INSTALL_DIR && { date; ./scripts/backup.sh; } >>/var/log/maktab-backup.log 2>&1

@@ -24,16 +24,28 @@
 #                     rclone copy {dir} myremote:maktab-backups/{name}
 #   BACKUP_SKIP_VOLUMES  volumes not to copy (default maktab_ollama: AI models)
 #   BACKUP_ALERT_URL  pinged on success, and with /fail appended on failure
-#                     (works with healthchecks.io and similar monitors)
-#   BACKUP_KEEP       how many nightly backups to keep in ./backups (default 14; 0 keeps all)
-#   BACKUP_MIN_FREE_GB  refuse to start with less free space than this (default 5),
-#                     or than the last backup's size plus a fifth, whichever is more
+#                     (works with healthchecks.io and similar monitors). A failure
+#                     also pings MONITOR_URL/fail, and scripts/check.sh keeps
+#                     reporting it until a backup succeeds (./backups/.status)
+#   BACKUP_KEEP       how many nightly backups to keep in ./backups (default 3 with
+#                     BACKUP_REPOSITORY, which keeps the history; 7 without; 0 keeps all)
+#   BACKUP_MIN_FREE_GB  free space needed to start (default 5, or the last backup's
+#                     size plus a fifth if more); when short, older backups in
+#                     ./backups are removed first, always keeping the newest one
 #   BACKUP_KEY_FILE   key file that encrypts the backups (default ./backup.key)
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 SETTINGS="${MAKTAB_SETTINGS_FILE:-.env}"
 setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
+# One backup or update at a time (install.sh holds the lock during an update and
+# sets MAKTAB_LOCKED for the backup it takes).
+if [ -z "${MAKTAB_LOCKED:-}" ]; then
+  exec 9>>.maktab.lock
+  flock -w 10800 9 || { echo "BACKUP FAILED: another backup or update has been running for 3 hours." >&2; exit 1; }
+  { : > .maktab.lock; echo "backup $(date +%s)"; } >&9
+  export MAKTAB_LOCKED=1
+fi
 ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"
 ALERT_URL="$(setting BACKUP_ALERT_URL)"
 # Encryption: with a key file (BACKUP_KEY_FILE, default ./backup.key, made by the
@@ -65,6 +77,18 @@ resume() { if [ -n "$paused" ]; then docker unpause $paused >/dev/null 2>&1 || t
 nc_maint() { docker compose exec -T -u www-data nextcloud php occ maintenance:mode "--$1" >/dev/null 2>&1; }
 nc_running() { [ -n "$(docker compose ps -q nextcloud 2>/dev/null)" ]; }
 ping_alert() { if [ -n "$ALERT_URL" ]; then curl -fsS -m 10 --retry 3 -o /dev/null "$ALERT_URL$1" || true; fi; }
+# ./backups/.status: "local ok|failed <time>" and "offsite ok|failed <time>" lines,
+# read by scripts/check.sh
+set_status() { # <local|offsite> <ok|failed>
+  mkdir -p ./backups
+  { grep -v "^$1 " ./backups/.status 2>/dev/null || true; echo "$1 $2 $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > ./backups/.status.new
+  mv ./backups/.status.new ./backups/.status
+}
+fail_alert() { # <message>
+  ping_alert /fail
+  local url; url="$(setting MONITOR_URL)"
+  if [ -n "$url" ]; then printf '%s\n' "$1" | curl -fsS -m 10 --retry 3 -o /dev/null --data-binary @- "$url/fail" || true; fi
+}
 finish() {
   local rc=$?
   resume; nc_maint off || true
@@ -72,10 +96,12 @@ finish() {
   rm -rf -- "$GNUPGHOME"
   if [ "$rc" -ne 0 ] && [ "${LOCAL_OK:-0}" = 1 ]; then
     echo "COPY FAILED (exit $rc): the backup in $DEST is complete, but copying it off this server failed." >&2
-    ping_alert /fail
+    set_status offsite failed
+    fail_alert "Backup $DEST: copying it off this server failed (exit $rc)."
   elif [ "$rc" -ne 0 ]; then
     echo "BACKUP FAILED (exit $rc). The folder $DEST is incomplete; do not rely on it." >&2
-    ping_alert /fail
+    set_status local failed
+    fail_alert "Backup $DEST failed (exit $rc); see /var/log/maktab-backup.log."
   fi
 }
 trap finish EXIT
@@ -90,17 +116,23 @@ if [ -n "$last" ]; then
   last_kb="$(du -sk "$last" | cut -f1)"
   if [ $(( last_kb * 6 / 5 )) -gt "$need_kb" ]; then need_kb=$(( last_kb * 6 / 5 )); fi
 fi
-free_kb="$(df -Pk "$DEST" | awk 'NR==2 {print $4}')"
+free_kb() { df -Pk "$DEST" | awk 'NR==2 {print $4}'; }
+free_kb="$(free_kb)"
+# short of space: remove older complete backups, oldest first, keeping the newest
+if [ "$free_kb" -lt "$need_kb" ] && [ -n "$last" ]; then
+  while read -r old; do
+    [ "$(free_kb)" -lt "$need_kb" ] || break
+    rm -rf -- "$old" && echo "   removed old backup $old to make room"
+  done < <(find ./backups -mindepth 2 -maxdepth 2 -name SHA256SUMS \( -path './backups/2*' -o -path './backups/before-update-*' \) |
+           sed 's#/SHA256SUMS$##' | grep -vx "$last" | sort -t/ -k3)
+  free_kb="$(free_kb)"
+fi
 if [ "$free_kb" -lt "$need_kb" ]; then
   rmdir "$DEST" 2>/dev/null || true
   echo "Only $((free_kb / 1048576)) GB free, $((need_kb / 1048576 + 1)) GB needed. Free some space (old backups in ./backups?) and try again." >&2
   exit 1
 fi
 
-# Nextcloud keeps files and database rows in step: freeze it for the whole backup.
-if nc_running; then
-  nc_maint on || { echo "Could not put Drive (Nextcloud) into maintenance mode." >&2; exit 1; }
-fi
 
 psql_q() { docker compose exec -T postgres psql -tAq -U postgres -d postgres -c "$1"; }
 skip="$(setting BACKUP_SKIP_VOLUMES)"; skip="${skip:-maktab_ollama}"
@@ -141,6 +173,10 @@ while read -r role dbs <&3; do
   for vol in $vols; do ids="$ids $(docker ps -q --filter "volume=$vol")"; done
   # shellcheck disable=SC2086  # lists of names
   paused="$(printf '%s\n' $ids | grep -vx "$pg_id" | sort -u | tr '\n' ' ' || true)"
+  # Nextcloud also keeps its caches in step: maintenance mode while it is copied
+  if [ "$role" = nextcloud ] && nc_running; then
+    nc_maint on || { echo "Could not put Drive (Nextcloud) into maintenance mode." >&2; exit 1; }
+  fi
   # shellcheck disable=SC2086
   if [ -n "${paused// /}" ]; then docker pause $paused >/dev/null; else paused=""; fi
   for db in $dbs; do dump_db "$db"; done
@@ -149,6 +185,7 @@ while read -r role dbs <&3; do
     copy_volume "$vol"; done_vols="$done_vols$vol "
   done
   resume
+  if [ "$role" = nextcloud ]; then nc_maint off || true; fi
   echo "   $role: databases ${dbs// /, }${vols:+; volumes $vols}"
 done 3< <(psql_q "SELECT r.rolname, string_agg(d.datname, ' ' ORDER BY d.datname) FROM pg_database d
   JOIN pg_roles r ON r.oid = d.datdba WHERE NOT d.datistemplate AND d.datname <> 'postgres'
@@ -168,7 +205,6 @@ for vol in $(docker volume ls --format '{{.Name}}' | grep '^maktab_' | grep -v '
   resume
   echo "   $vol"
 done
-nc_maint off || true
 
 echo "-> settings and secrets"
 files=("$SETTINGS")
@@ -187,6 +223,7 @@ tar czf - "${files[@]}" | sink "$DEST/secrets.tar.gz"
 if [ "$ENCRYPT" = 1 ]; then echo "Backup written to $DEST (encrypted with $KEYFILE)"
 else echo "Backup written to $DEST (NOT encrypted: there is no key file $KEYFILE)"; fi
 LOCAL_OK=1
+set_status local ok
 
 # Clean up ./backups (never other folders): keep the newest BACKUP_KEEP nightly
 # backups and the newest 3 taken before updates; remove failed ones (no
@@ -197,7 +234,8 @@ prune() { # <name pattern> <how many to keep>
       if [ "$(cd "$old" && pwd)" != "$DEST" ]; then rm -rf -- "$old" && echo "   removed old backup $old"; fi
     done
 }
-keep="$(setting BACKUP_KEEP)"; keep="${keep:-14}"
+keep="$(setting BACKUP_KEEP)"
+if [ -z "$keep" ]; then if [ -n "$(setting BACKUP_REPOSITORY)" ]; then keep=3; else keep=7; fi; fi
 if [ -d ./backups ]; then
   find ./backups -mindepth 1 -maxdepth 1 -type d \( -name '2*' -o -name 'before-update-*' \) |
     while read -r dir; do
@@ -213,6 +251,7 @@ copy_cmd="$(setting BACKUP_COPY_CMD)"
 if [ -n "$(setting BACKUP_REPOSITORY)" ]; then
   echo "-> sending it off this server (scripts/offsite.sh)"
   ./scripts/offsite.sh push "$DEST"
+  set_status offsite ok
 fi
 if [ -n "$copy_cmd" ]; then
   name="$(basename "$DEST")"

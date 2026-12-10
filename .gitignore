@@ -14,3 +14,4 @@ config/odoo/addons/*
 __pycache__/
 *.pyc
 backup.key
+.maktab.lock

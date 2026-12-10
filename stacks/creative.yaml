@@ -43,6 +43,12 @@ services:
 
   penpot-backend:
     image: penpotapp/backend:${PENPOT_TAG}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:6060/readyz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
     restart: unless-stopped
     mem_limit: 2g
     profiles: [creative, all]

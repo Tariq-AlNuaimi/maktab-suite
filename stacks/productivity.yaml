@@ -13,6 +13,12 @@ services:
 
   vikunja:
     image: ${VIKUNJA_IMAGE}
+    healthcheck:
+      test: ["CMD", "/app/vikunja/vikunja", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
     restart: unless-stopped
     mem_limit: 512m
     profiles: [productivity, all]
@@ -53,6 +59,12 @@ services:
 
   wikijs:
     image: ${WIKIJS_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:3000/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
     restart: unless-stopped
     mem_limit: 1g
     profiles: [productivity, all]
@@ -102,6 +114,12 @@ services:
 
   limesurvey:
     image: ${LIMESURVEY_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
     restart: unless-stopped
     mem_limit: 512m
     profiles: [productivity, all]

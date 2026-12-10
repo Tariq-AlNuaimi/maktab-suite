@@ -153,9 +153,12 @@ discovery files that point them to `matrix.example.om`.
 A backup holds every database, every data volume, `.env` and
 `credentials.txt` (restored apps need the same secrets to read their own data),
 plus checksums and a `MANIFEST` of the versions it was taken with. The installer
-schedules it every night at 02:30; each run keeps the newest `BACKUP_KEEP` (14)
-and refuses to start when the disk is nearly full (`BACKUP_MIN_FREE_GB`). On a
-manual install, schedule it yourself:
+schedules it every night at 02:30. Each run keeps the newest `BACKUP_KEEP` on the
+server (3 when backups also go off the server, which keeps the history; 7
+otherwise). When the disk is short of space it removes older backups first,
+always keeping the newest, and refuses to start if that is not enough
+(`BACKUP_MIN_FREE_GB`). A backup and an update never run at the same time
+(`.maktab.lock`). On a manual install, schedule it yourself:
 
 ```sh
 crontab -e
@@ -170,6 +173,33 @@ incremental and encrypted with `backup.key`. Keep a copy of `backup.key` off the
 server. Test a restore on a spare server once: copy the repository settings and the
 key there, then `./scripts/offsite.sh fetch latest backups/offsite` and
 `sudo ./scripts/restore.sh --with-settings backups/offsite`.
+
+Every off-site backup ends with an `INDEX` of its files and their SHA-256 checksums.
+A backup without one (an upload that stopped halfway) never counts: `fetch` refuses
+it, checks every file it downloads against the `INDEX`, and old backups are removed
+whole, never file by file. When an upload fails, `scripts/check.sh` reports it to
+`MONITOR_URL` until a later one succeeds, and also when no backup has reached the
+repository for 26 hours.
+
+### Off-site backups an intruder cannot delete
+
+The repository credentials in `.env` can delete backups, so someone with root on the
+server (ransomware, for example) could erase the off-site copies too. To rule that
+out, give this server storage it can only add to:
+
+- **restic REST server in append-only mode** (simplest): run
+  [rest-server](https://github.com/restic/rest-server) with `--append-only
+  --private-repos` on another machine, set `BACKUP_REPOSITORY=rest:https://maktab:<password>@backup.example.com/maktab/`
+  and `BACKUP_REPOSITORY_NO_FORGET=1`. The server can add backups but not remove
+  any. Remove old ones from the backup machine itself, now and then:
+  `restic -r /srv/restic/maktab forget --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune`.
+- **S3 or Backblaze B2 with Object Lock**: create the bucket with versioning and
+  Object Lock on, with a default retention of, say, 30 days (governance or compliance
+  mode). Deletions by this server then only hide files: every version stays
+  recoverable for 30 days. Keep the retention longer than you would take to notice an
+  intrusion.
+
+Either way, keep `backup.key` and the storage's admin credentials off this server.
 
 ## 9. Updates
 

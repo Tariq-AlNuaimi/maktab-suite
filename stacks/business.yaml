@@ -56,6 +56,12 @@ services:
 
   odoo:
     image: ${ODOO_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8069/web/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
     restart: unless-stopped
     mem_limit: 3g
     profiles: [business, all]
@@ -103,6 +109,12 @@ services:
 
   chatwoot:
     image: ${CHATWOOT_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:3000/api || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
     restart: unless-stopped
     mem_limit: 1536m
     profiles: [business, all]
@@ -138,6 +150,12 @@ services:
 
   chatwoot-sidekiq:
     image: ${CHATWOOT_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f sidekiq >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
     restart: unless-stopped
     mem_limit: 1536m
     profiles: [business, all]

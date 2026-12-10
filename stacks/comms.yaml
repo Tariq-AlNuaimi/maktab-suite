@@ -56,6 +56,12 @@ services:
 
   roundcube:
     image: ${ROUNDCUBE_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
     restart: unless-stopped
     mem_limit: 256m
     profiles: [comms, all]
@@ -91,6 +97,12 @@ services:
   # ---- Meet (Jitsi) ------------------------------------------------------
   jitsi-web:
     image: jitsi/web:${JITSI_TAG}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
     restart: unless-stopped
     mem_limit: 256m
     profiles: [comms, all]
@@ -126,6 +138,12 @@ services:
 
   jitsi-jicofo:
     image: jitsi/jicofo:${JITSI_TAG}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8888/about/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
     restart: unless-stopped
     mem_limit: 1g
     profiles: [comms, all]
@@ -134,6 +152,12 @@ services:
 
   jitsi-jvb:
     image: jitsi/jvb:${JITSI_TAG}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/about/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
     restart: unless-stopped
     mem_limit: 2g
     profiles: [comms, all]
@@ -214,6 +238,12 @@ services:
   # ---- Sign (DocuSeal) ---------------------------------------------------
   docuseal:
     image: ${DOCUSEAL_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:3000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
     restart: unless-stopped
     mem_limit: 1g
     profiles: [comms, all]

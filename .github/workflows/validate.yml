@@ -135,6 +135,23 @@ jobs:
           MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/from-offsite
           [ "$(sql ci_check 'SELECT v FROM t')" = before ]
           ./scripts/offsite.sh check
+          # an upload that stops halfway (here: no MANIFEST) never counts as a backup
+          cp -r backups/ci backups/partial && rm backups/partial/MANIFEST
+          (cd backups/partial && sha256sum ./*.gpg > SHA256SUMS)
+          ! ./scripts/offsite.sh push backups/partial
+          ! ./scripts/offsite.sh list | grep -q ' partial$'
+          out="$(./scripts/offsite.sh fetch partial /tmp/partial 2>&1 || true)"; echo "$out" | grep -q "No complete backup"
+          # the next complete one is listed
+          cp -r backups/ci backups/ci2 && ./scripts/offsite.sh push backups/ci2
+          ./scripts/offsite.sh list | grep -q ' ci2$'
+          rm -rf backups/partial backups/ci2
+          # a failed upload is reported by the health check until one succeeds
+          sed -i 's#^BACKUP_REPOSITORY=.*#BACKUP_REPOSITORY=/proc/maktab-offsite#' .env
+          ! ./scripts/backup.sh backups/ci-fail
+          grep -q '^offsite failed' backups/.status
+          ! out="$(./scripts/check.sh --quiet)"; echo "$out" | grep -q "off this server failed"
+          sed -i 's#^BACKUP_REPOSITORY=.*#BACKUP_REPOSITORY=/tmp/maktab-offsite#' .env
+          rm -rf backups/ci-fail
       - name: Backups in the earlier format (one postgres.sql) still restore
         run: |
           sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
@@ -156,6 +173,12 @@ jobs:
           ! out="$(./scripts/check.sh --quiet)"
           echo "$out"; echo "$out" | grep -q "vikunja (exited)"
           docker compose start vikunja
+          for _ in $(seq 1 24); do ./scripts/check.sh --quiet >/dev/null && break; sleep 5; done
+          # apps a running backup or update has paused are not reported
+          docker compose pause wikijs
+          ! ./scripts/check.sh --quiet
+          (flock 9; echo "backup $(date +%s)" > .maktab.lock; ./scripts/check.sh --quiet) 9>>.maktab.lock
+          docker compose unpause wikijs
       - name: An update refuses to run without a backup
         run: |
           docker compose stop postgres
@@ -249,12 +272,25 @@ jobs:
           grep -q "Every app is running" /tmp/update.log
           [ "$(sql ci_check 'SELECT v FROM t')" = before-update ]
           sql ci_check "UPDATE t SET v = 'after-update'"
+      - name: An update whose apps stay unhealthy rolls back by itself
+        run: |
+          sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          sql ci_check "UPDATE t SET v = 'before-auto'"
+          # the update breaks one app (a health check that always fails)
+          printf 'services:\n  vikunja:\n    healthcheck:\n      test: ["CMD", "/nonexistent"]\n      interval: 5s\n      retries: 1\n      start_period: 0s\n' > /tmp/broken.yaml
+          ! COMPOSE_FILE=compose.yaml:/tmp/broken.yaml MAKTAB_AUTO_ROLLBACK=1 MAKTAB_CHANNEL=hold \
+            bash install.sh --local --yes > /tmp/auto.log 2>&1
+          tail -n 5 /tmp/auto.log
+          grep -q "Rolled back to" /tmp/auto.log
+          grep -q '^MAKTAB_CHANNEL=hold' .env
+          [ "$(sql ci_check 'SELECT v FROM t')" = before-auto ]
+          docker compose up -d --wait --wait-timeout 600 vikunja
       - name: Roll back
         run: |
           sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
           cp scripts/restore.sh /tmp/maktab-restore.sh
           git checkout -q "$PREV"
-          MAKTAB_DIR="$PWD" MAKTAB_RESTORE_YES=1 bash /tmp/maktab-restore.sh --with-settings backups/before-update-*
+          MAKTAB_DIR="$PWD" MAKTAB_RESTORE_YES=1 bash /tmp/maktab-restore.sh --with-settings "$(ls -d backups/before-update-* | head -n 1)"
           [ "$(sql ci_check 'SELECT v FROM t')" = before-update ]
           code=000
           for _ in $(seq 1 60); do code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve auth.maktab.localhost:443:127.0.0.1 https://auth.maktab.localhost/-/health/live/ || true); [ "$code" = 200 ] && break; sleep 5; done

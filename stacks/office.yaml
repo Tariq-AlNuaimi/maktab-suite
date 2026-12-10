@@ -39,6 +39,12 @@ x-nextcloud: &nextcloud
 services:
   nextcloud:
     <<: *nextcloud
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost/status.php || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
     mem_limit: 2g
     labels:
       - traefik.enable=true
@@ -60,6 +66,12 @@ services:
 
   nextcloud-cron:
     <<: *nextcloud
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f crond >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     mem_limit: 1g
     entrypoint: /cron.sh
     volumes:
@@ -116,6 +128,12 @@ services:
 
   grist:
     image: ${GRIST_IMAGE}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8484/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
     restart: unless-stopped
     mem_limit: 1g
     # its own network, shared only with Traefik (see stacks/core.yaml)

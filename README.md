@@ -214,13 +214,16 @@ and a failed update always prints the rollback command. Images an update replace
 removed once every app is healthy.
 
 **Backups.** The installer schedules `scripts/backup.sh` every night at 02:30 and keeps
-the newest 14 in `backups/` (readable only by root; `BACKUP_KEEP`). A backup refuses to
-start when the disk is nearly full (`BACKUP_MIN_FREE_GB`). Each backup holds every
+the newest 3 in `backups/` (readable only by root; 7 when nothing goes off the server;
+`BACKUP_KEEP`). Short of disk space, a backup removes older ones first (never the
+newest), and refuses to start if that is not enough (`BACKUP_MIN_FREE_GB`). Backups and
+updates take turns (`.maktab.lock`); a failed backup is reported to `MONITOR_URL` until
+one succeeds. Each backup holds every
 database and every data volume, your `.env` and `credentials.txt`, a `MANIFEST` with the suite
 version and app versions it was taken with, and checksums. Apps are backed up one at a
 time: each is paused while **both** its databases and its files are copied, so the two
 always match (seconds for most apps, minutes for a large Drive, so it runs at night;
-Drive is also in maintenance mode for the whole backup).
+Drive is also in maintenance mode while its own files are copied).
 `./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
 with the backup; it also works on a fresh server after cloning this repository (if
 the installer already ran there, add `--with-settings`: the restored apps need the
@@ -232,7 +235,13 @@ in `.env` to a [restic](https://restic.net) repository (S3-compatible storage,
 Backblaze B2, a restic REST server, or a mounted disk) and every backup is also sent
 there. Only what changed since the last backup is uploaded, everything is encrypted with
 `backup.key`, and the repository keeps daily, weekly and monthly backups
-(`BACKUP_REPOSITORY_KEEP`). To restore from it, on this server or a new one:
+(`BACKUP_REPOSITORY_KEEP`). Each backup ends with an `INDEX` of its files and their
+checksums: a backup whose upload stopped halfway never counts, a fetch checks every
+file, and old backups are removed whole. A failed upload is reported to `MONITOR_URL`
+until one succeeds. To stop an intruder on the server from deleting the off-site
+copies, use append-only or Object Lock storage
+([docs/DEPLOY.md](docs/DEPLOY.md#off-site-backups-an-intruder-cannot-delete)).
+To restore from it, on this server or a new one:
 
 ```sh
 ./scripts/offsite.sh list                           # backups in the repository

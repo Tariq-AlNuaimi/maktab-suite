@@ -3,7 +3,11 @@
 #   - every app of the switched-on bundles is running (and healthy, if it has a check)
 #   - free disk space (MONITOR_MIN_FREE_PERCENT, default 10)
 #   - the HTTPS certificate is valid for 14 more days (renewal works)
-#   - the last nightly backup succeeded within 26 hours (if nightly backups run)
+#   - the last nightly backup succeeded within 26 hours (if nightly backups run),
+#     the last backup did not fail, and, with BACKUP_REPOSITORY, the last copy off
+#     the server succeeded within 26 hours
+# While a backup or update runs (it holds .maktab.lock), the apps it pauses or
+# restarts are not reported, unless it has been running for over 4 hours.
 #
 # Prints the problems and exits 1 when there are any. With MONITOR_URL set in the
 # settings file, it also pings that URL: the URL itself when all is well, and
@@ -20,7 +24,19 @@ QUIET=0; [ "${1:-}" = --quiet ] && QUIET=1
 problems=()
 okay() { if [ "$QUIET" = 0 ]; then echo "ok    $*"; fi; }
 
-# 1. apps
+# 1. apps (not while a backup or update holds the lock)
+busy=""
+if [ -f .maktab.lock ] && command -v flock >/dev/null 2>&1; then
+  exec 9<.maktab.lock
+  if ! flock -n -s 9; then
+    read -r what since < .maktab.lock || true
+    case "$since" in '' | *[!0-9]*) since=0 ;; esac
+    mins=$(( ($(date +%s) - since) / 60 ))
+    if [ "$mins" -gt 240 ]; then problems+=("A ${what:-backup or update} has been running for $((mins / 60)) hours (stuck?)")
+    else busy="${what:-backup or update}"; fi
+  fi
+  exec 9<&-
+fi
 active=" $(docker compose config --services 2>/dev/null | tr '\n' ' ')"
 state="$(docker compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' 2>/dev/null)"
 bad="$(printf '%s\n' "$state" | awk -F'|' -v active="$active " 'index(active, " " $1 " ") &&
@@ -29,16 +45,18 @@ bad="$(printf '%s\n' "$state" | awk -F'|' -v active="$active " 'index(active, " 
 for svc in $active; do
   printf '%s\n' "$state" | grep -q "^$svc|" || bad="$bad${bad:+$'\n'}$svc (missing)"
 done
-if [ -n "$bad" ]; then problems+=("Apps not running: $(printf '%s' "$bad" | paste -sd, - | sed 's/,/, /g')")
+if [ -n "$busy" ]; then okay "apps not checked: a $busy is running"
+elif [ -n "$bad" ]; then problems+=("Apps not running: $(printf '%s' "$bad" | paste -sd, - | sed 's/,/, /g')")
 else okay "every app is running"; fi
 
 # 2. disk
 min="$(setting MONITOR_MIN_FREE_PERCENT)"; case "$min" in '' | *[!0-9]*) min=10 ;; esac
 for dir in . "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"; do
   [ -d "$dir" ] || continue
-  read -r size avail mnt < <(df -Pk "$dir" | awk 'NR==2 {print $2, $4, $6}')
-  case " ${seen:-} " in *" $mnt "*) continue ;; esac
-  seen="${seen:-} $mnt"
+  read -r fs size avail mnt < <(df -Pk "$dir" | awk 'NR==2 {print $1, $2, $4, $6}')
+  # one line per file system (a bind mount of the same disk is not counted twice)
+  case " ${seen:-} " in *" $fs "*) continue ;; esac
+  seen="${seen:-} $fs"
   pct=$((avail * 100 / size))
   if [ "$pct" -lt "$min" ]; then problems+=("Disk $mnt: only $pct% free ($((avail / 1048576)) GB)")
   else okay "disk $mnt: $pct% free"; fi
@@ -60,11 +78,23 @@ case "$DOMAIN" in
     ;;
 esac
 
-# 4. nightly backup
+# 4. backups
+status() { sed -n "s/^$1 //p" ./backups/.status 2>/dev/null; }  # "<ok|failed> <time>"
+if [ "$(status local | cut -d' ' -f1)" = failed ]; then
+  problems+=("The last backup failed ($(status local | cut -d' ' -f2)); see /var/log/maktab-backup.log")
+fi
 if [ -f /etc/cron.d/maktab-backup ]; then
   last="$(find ./backups -mindepth 2 -maxdepth 2 -name SHA256SUMS -path './backups/2*' -mmin -1560 2>/dev/null | head -n 1)"
   if [ -z "$last" ]; then problems+=("No successful nightly backup in the last 26 hours (see /var/log/maktab-backup.log)")
   else okay "last nightly backup: $(dirname "$last")"; fi
+fi
+if [ -n "$(setting BACKUP_REPOSITORY)" ]; then
+  read -r st when <<< "$(status offsite)"
+  age=$(( $(date +%s) - $(date -d "${when:-1970-01-01}" +%s 2>/dev/null || echo 0) ))
+  if [ "${st:-}" = failed ]; then problems+=("Copying the last backup off this server failed ($when); see /var/log/maktab-backup.log")
+  elif [ "${st:-}" != ok ] || [ "$age" -gt 93600 ]; then
+    if [ -f /etc/cron.d/maktab-backup ]; then problems+=("No backup copied off this server in the last 26 hours (BACKUP_REPOSITORY)"); fi
+  else okay "last off-site copy: $when"; fi
 fi
 
 url="$(setting MONITOR_URL)"
