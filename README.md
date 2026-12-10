@@ -316,7 +316,7 @@ The `db-init` service creates its database automatically.
 - Chat does not federate with other Matrix servers unless you allow them:
   `MATRIX_FEDERATION=matrix.org,partner.om` for a list, or `*` for all.
 - The apps' own password sign-ins open only after the suite sign-in, so they are
-  behind two-factor sign-in too: Odoo, Drive, Code, Wiki (its sign-in page and its
+  behind two-factor sign-in too, with their password-reset pages: Odoo, Drive, Code, Wiki (its sign-in page and its
   API), Survey admin, Sign (DocuSeal's sign-in and password reset), Help Desk (the
   agents' app and Chatwoot's sign-in API, so Chatwoot's phone app needs
   `MAKTAB_LOCAL_LOGIN=open`) and the whole Webmail site. CI checks each of these

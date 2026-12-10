@@ -615,7 +615,7 @@ EOF
     printf '%s\n' '/var/log/maktab-backup.log {' '  monthly' '  rotate 6' '  compress' '  missingok' '  notifempty' '}' \
       > /etc/logrotate.d/maktab-backup
   fi
-  ok "Nightly backups to $INSTALL_DIR/backups (the newest 14 are kept)"
+  ok "Nightly backups to $INSTALL_DIR/backups (the newest 3 are kept, or 7 without BACKUP_REPOSITORY)"
 fi
 if [ "$LOCAL" = 0 ] && [ -d /etc/cron.d ]; then
   cat > /etc/cron.d/maktab-check <<EOF

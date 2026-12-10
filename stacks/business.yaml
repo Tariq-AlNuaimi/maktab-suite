@@ -101,7 +101,7 @@ services:
       - traefik.http.routers.erp-api.service=erp
       - traefik.http.routers.erp-api.middlewares=${MAKTAB_ODOO_API:-sso}@docker
       # Odoo's own password form (/web/login?local=1) only after the suite sign-in
-      - traefik.http.routers.erp-login.rule=Host(`erp.${DOMAIN}`) && Path(`/web/login`)
+      - traefik.http.routers.erp-login.rule=Host(`erp.${DOMAIN}`) && (Path(`/web/login`) || PathPrefix(`/web/reset_password`) || PathPrefix(`/web/signup`))
       - traefik.http.routers.erp-login.entrypoints=websecure
       - traefik.http.routers.erp-login.service=erp
       - traefik.http.routers.erp-login.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-erp

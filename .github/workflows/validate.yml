@@ -257,6 +257,7 @@ jobs:
         run: |
           case "${{ matrix.bundle }}" in
             office) list='gated GET cloud /login
+          gated GET cloud /index.php/lostpassword/email
           gated GET pdf /
           gated GET records /
           open GET cloud /status.php' ;;
@@ -266,6 +267,7 @@ jobs:
           gated GET sign /password/new
           open GET sign /up' ;;
             business) list='gated GET erp /web/login
+          gated GET erp /web/reset_password
           gated GET helpdesk /app/login
           gated POST helpdesk /auth/sign_in
           open GET helpdesk /api' ;;

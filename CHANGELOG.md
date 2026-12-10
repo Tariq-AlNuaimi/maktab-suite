@@ -26,7 +26,7 @@ version adds apps or features, a **patch** version fixes things. Re-run
   the whole backup.
 - Health checks for Traefik, Nextcloud, Grist, Vikunja, Wiki.js, LimeSurvey, Odoo,
   Chatwoot, DocuSeal, Roundcube, Jitsi (web, video bridge), Penpot, Ollama, the portal and the socket
-  proxy (Authentik, Synapse, Stalwart, Collabora, Mattermost and others have them in
+  proxy (Authentik, Synapse, Stalwart, Collabora, Element and others have them in
   their images), so the update health gate and automatic rollback see a broken app,
   not only a stopped one.
 - Rolling back an update restores with the newest `restore.sh` (it reads every
@@ -67,6 +67,8 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Security
 
+- Odoo's and Drive's password-reset pages (and Odoo's sign-up) need the suite
+  sign-in too, like their sign-in pages.
 - Webmail, the Wiki's API (where a password sign-in can also be sent), Sign's own
   sign-in and password reset, and the Help Desk agents' app and sign-in API now open
   only after the suite sign-in, with two-factor. Survey forms, the Help Desk widget

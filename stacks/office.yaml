@@ -55,7 +55,7 @@ services:
       - traefik.http.routers.cloud.entrypoints=websecure
       - traefik.http.routers.cloud.middlewares=cloud-dav,bar-cloud
       # Nextcloud's own password form (/login?direct=1) only after the suite sign-in
-      - traefik.http.routers.cloud-login.rule=Host(`cloud.${DOMAIN}`) && (Path(`/login`) || Path(`/index.php/login`))
+      - traefik.http.routers.cloud-login.rule=Host(`cloud.${DOMAIN}`) && (Path(`/login`) || Path(`/index.php/login`) || PathPrefix(`/lostpassword`) || PathPrefix(`/index.php/lostpassword`))
       - traefik.http.routers.cloud-login.entrypoints=websecure
       - traefik.http.routers.cloud-login.service=cloud
       - traefik.http.routers.cloud-login.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-cloud
