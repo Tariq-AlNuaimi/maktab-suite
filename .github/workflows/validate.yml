@@ -1,6 +1,7 @@
 name: validate
 on:
   push:
+    branches: ["**"]   # not tags: a release tag points at a commit CI already passed
   pull_request:
 permissions:
   contents: read

@@ -7,6 +7,11 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
+### Fixed
+
+- Publishing a release waits for checks still running on the tagged commit instead
+  of failing, and pushing a tag no longer starts a second CI run.
+
 ## [0.1.1] - 2026-12-10
 
 First tagged and signed release.

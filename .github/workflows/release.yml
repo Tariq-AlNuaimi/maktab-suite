@@ -21,8 +21,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name != "publish")]')"
+          # Checks still running on this commit are waited for (up to 90 minutes).
+          for _ in $(seq 1 90); do
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.name != "publish")]')"
+            [ "$(echo "$runs" | jq '[.[] | select(.status != "completed")] | length')" = 0 ] && break
+            sleep 60
+          done
           echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion)"'
           [ "$(echo "$runs" | jq 'length')" -gt 0 ]
           [ "$(echo "$runs" | jq '[.[] | select(.status != "completed" or (.conclusion | IN("success","skipped","neutral") | not))] | length')" = 0 ]
