@@ -146,6 +146,8 @@ jobs:
           ! ./scripts/offsite.sh fetch no-such-backup /tmp/none
           ./scripts/offsite.sh fetch latest backups/from-offsite
           ! gzip -t backups/from-offsite/secrets.tar.gz.gpg 2>/dev/null
+          # the files changed while the apps were paused come back too
+          test -s backups/from-offsite/delta-maktab_vikunja-files.tar.gz.gpg
           sql ci_check "UPDATE t SET v = 'after'"
           MAKTAB_RESTORE_YES=1 ./scripts/restore.sh backups/from-offsite
           [ "$(sql ci_check 'SELECT v FROM t')" = before ]
@@ -237,6 +239,32 @@ jobs:
           from authentik.core.models import Group, User
           Group.objects.get(name="app-web").users.add(User.objects.get(username="e2e-user"))'
           bash .github/ci/sso-e2e.sh maktab.localhost survey e2e-user /tmp/e2e.pw /index.php/admin
+      - name: E-mail from the apps (SMTP settings, password reset by e-mail)
+        run: |
+          set -o pipefail
+          # a throwaway mail catcher on the suite's network stands in for an SMTP server
+          docker run -d --name mailpit --network maktab_default -p 127.0.0.1:8025:8025 axllent/mailpit
+          { echo SMTP_HOST=mailpit; echo SMTP_PORT=1025; echo SMTP_STARTTLS=false; echo SMTP_FROM=no-reply@maktab.localhost; } >> .env
+          docker compose up -d authentik-server authentik-worker
+          for _ in $(seq 1 60); do docker compose exec -T authentik-server ak healthcheck >/dev/null 2>&1 && break; sleep 5; done
+          for i in 1 2 3 4 5; do
+            docker compose exec -T authentik-server ak apply_blueprint custom/maktab.yaml >/dev/null 2>&1 && break
+            sleep 10
+          done
+          # the sign-in page now links to the reset flow
+          docker compose exec -T authentik-server ak shell -c '
+          from authentik.brands.models import Brand
+          from authentik.stages.identification.models import IdentificationStage
+          assert IdentificationStage.objects.get(name="maktab-identification").recovery_flow.slug == "maktab-recovery"
+          assert Brand.objects.filter(flow_recovery__slug="maktab-recovery").exists()
+          print("reset flow linked")'
+          docker compose exec -T authentik-worker ak test_email e2e@example.com
+          for _ in $(seq 1 30); do
+            n="$(curl -fsS http://127.0.0.1:8025/api/v1/messages | jq '.total')"; [ "${n:-0}" -ge 1 ] && break; sleep 2
+          done
+          echo "messages received: $n"; [ "${n:-0}" -ge 1 ]
+          curl -fsS http://127.0.0.1:8025/api/v1/messages | jq -e '.messages[0].From.Address == "no-reply@maktab.localhost"'
+          docker rm -f mailpit
       - name: Restore onto a fresh server (new folder, no volumes, only the backup and its key)
         run: |
           # the CI install's throwaway backup key, passed with --key as on a new server
@@ -319,6 +347,8 @@ jobs:
       - name: Install the previous version
         run: |
           sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
+          # the suite needs ports 80 and 443; name whatever already holds them on the runner
+          sudo ss -ltnp | grep -E ':(80|443) ' || true
           echo "PREV=$(git rev-parse HEAD~1)" >> "$GITHUB_ENV"
           git checkout -q HEAD~1
           MAKTAB_CHANNEL=hold bash install.sh --local --yes --bundles productivity

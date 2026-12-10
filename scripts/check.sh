@@ -2,7 +2,8 @@
 # Is the suite healthy? Checks, in one pass:
 #   - every app of the switched-on bundles is running (and healthy, if it has a check)
 #   - free disk space (MONITOR_MIN_FREE_PERCENT, default 10)
-#   - the HTTPS certificate is valid for 14 more days (renewal works)
+#   - the HTTPS certificate is valid for 14 more days (renewal works), and the mail
+#     server has the current certificate for mail.DOMAIN (scripts/mail-cert.sh)
 #   - the last nightly backup succeeded within 26 hours (if nightly backups run),
 #     the last backup did not fail, and, with BACKUP_REPOSITORY, the last copy off
 #     the server succeeded within 26 hours
@@ -96,6 +97,10 @@ if [ -n "$(setting BACKUP_REPOSITORY)" ]; then
     if [ -f /etc/cron.d/maktab-backup ]; then problems+=("No backup copied off this server in the last 26 hours (BACKUP_REPOSITORY)"); fi
   else okay "last off-site copy: $when"; fi
 fi
+
+# 5. the mail server's certificate (comms bundle on a real domain): copy Traefik's
+# certificate for mail.DOMAIN to the mail server, renewals included
+if ! out="$(./scripts/mail-cert.sh --quiet 2>&1)"; then problems+=("Mail server certificate: ${out:-failed}"); fi
 
 url="$(setting MONITOR_URL)"
 if [ "${#problems[@]}" = 0 ]; then

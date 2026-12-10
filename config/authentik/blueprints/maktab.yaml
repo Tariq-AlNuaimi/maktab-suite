@@ -422,6 +422,100 @@ entries:
   # ---- 4. Maktab look and sign-in. Logo and background are served by the portal at
   #         /_maktab/ on every host (see stacks/core.yaml); edit portal/_maktab/ to rebrand.
   #         Our own flow, so the stock "Welcome to authentik!" blueprint never overwrites it.
+  # Password reset by e-mail. It sets a new password only: two-factor sign-in still
+  # applies afterwards (no automatic sign-in at the end), so a mailbox alone never
+  # opens an account. Offered only when SMTP_HOST is set.
+  - model: authentik_flows.flow
+    id: maktab-recovery
+    identifiers:
+      slug: maktab-recovery
+    attrs:
+      name: !Format ["%s password reset", !Env SUITE_NAME]
+      title: "إعادة تعيين كلمة المرور · Reset your password"
+      designation: recovery
+      authentication: require_unauthenticated
+      background: !Format ["https://%s/_maktab/bg.svg", !Env DOMAIN]
+  - model: authentik_stages_identification.identificationstage
+    id: maktab-recovery-identification
+    identifiers:
+      name: maktab-recovery-identification
+    attrs:
+      user_fields: [email, username]
+  - model: authentik_stages_email.emailstage
+    id: maktab-recovery-email
+    identifiers:
+      name: maktab-recovery-email
+    attrs:
+      use_global_settings: true
+      token_expiry: minutes=30
+      subject: !Format ["%s: reset your password", !Env SUITE_NAME]
+      template: email/password_reset.html
+      activate_user_on_success: true
+      recovery_max_attempts: 5
+      recovery_cache_timeout: minutes=5
+  - model: authentik_stages_prompt.prompt
+    id: maktab-recovery-password
+    identifiers:
+      name: maktab-recovery-password
+    attrs:
+      field_key: password
+      label: "كلمة المرور الجديدة · New password"
+      type: password
+      required: true
+      placeholder: "كلمة المرور الجديدة · New password"
+      order: 0
+      placeholder_expression: false
+  - model: authentik_stages_prompt.prompt
+    id: maktab-recovery-password-repeat
+    identifiers:
+      name: maktab-recovery-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: "أعد كتابتها · Repeat it"
+      type: password
+      required: true
+      placeholder: "أعد كتابتها · Repeat it"
+      order: 1
+      placeholder_expression: false
+  - model: authentik_stages_prompt.promptstage
+    id: maktab-recovery-prompt
+    identifiers:
+      name: maktab-recovery-prompt
+    attrs:
+      fields:
+        - !KeyOf maktab-recovery-password
+        - !KeyOf maktab-recovery-password-repeat
+      validation_policies: []
+  - model: authentik_stages_user_write.userwritestage
+    id: maktab-recovery-write
+    identifiers:
+      name: maktab-recovery-write
+    attrs:
+      user_creation_mode: never_create
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf maktab-recovery
+      order: 10
+    attrs:
+      stage: !KeyOf maktab-recovery-identification
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf maktab-recovery
+      order: 20
+    attrs:
+      stage: !KeyOf maktab-recovery-email
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf maktab-recovery
+      order: 30
+    attrs:
+      stage: !KeyOf maktab-recovery-prompt
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf maktab-recovery
+      order: 40
+    attrs:
+      stage: !KeyOf maktab-recovery-write
   - model: authentik_stages_identification.identificationstage
     id: maktab-identification
     identifiers:
@@ -431,6 +525,8 @@ entries:
       # user name and password on one screen
       password_stage:
         !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+      # "Forgot password?" only when the suite can send e-mail (SMTP_HOST)
+      recovery_flow: !If [!Env [SMTP_HOST, ""], !KeyOf maktab-recovery, null]
   - model: authentik_flows.flow
     id: maktab-sign-in
     identifiers:
@@ -637,6 +733,7 @@ entries:
       branding_favicon: !Format ["https://%s/_maktab/mark.svg", !Env DOMAIN]
       branding_default_flow_background: !Format ["https://%s/_maktab/bg.svg", !Env DOMAIN]
       flow_authentication: !KeyOf maktab-sign-in
+      flow_recovery: !If [!Env [SMTP_HOST, ""], !KeyOf maktab-recovery, null]
       branding_custom_css: |
         :root, :host {
           --pf-global--FontFamily--sans-serif: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;

@@ -29,12 +29,19 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 - CI restores a backup onto a fresh server: a new folder with no settings and no
   volumes, only the backup and its key (`restore.sh --key`).
+- Outgoing e-mail for the apps (`SMTP_*` settings): the sign-in page offers a
+  password reset by e-mail, and Drive, Sign and Help Desk send notifications.
+  Without `SMTP_HOST` nothing changes.
+- The mail server gets Traefik's trusted certificate for `mail.DOMAIN` for IMAP and
+  SMTP, renewals included (`scripts/mail-cert.sh`, run by `check.sh`; one setting
+  in the mail admin, DEPLOY.md section 7). The installer now installs `jq`.
 
 ### Fixed
 
 - Mail (Stalwart 1.x) kept its messages and settings outside the suite's volume, so
   backups missed them and a restore lost them. They now live in the `stalwart` and
-  `stalwart-config` volumes; an update moves them there once.
+  `stalwart-config` volumes; an update moves them there once, owned by the user
+  the mail server runs as.
 - The deployment checklist no longer asks for settings that are already the
   default (two-factor sign-in, Meet behind the sign-in, the Docker socket proxy).
 

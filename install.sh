@@ -380,7 +380,7 @@ if [ "$LOCAL" = 0 ]; then
   export DEBIAN_FRONTEND=noninteractive
   if command -v apt-get >/dev/null 2>&1; then
     apt-get update -qq
-    apt-get install -y -qq ca-certificates curl git gnupg openssl ufw cron unattended-upgrades >/dev/null
+    apt-get install -y -qq ca-certificates curl git gnupg jq openssl ufw cron unattended-upgrades >/dev/null
     ok "System packages"
   else
     warn "Not a Debian/Ubuntu server: make sure curl, git, openssl and Docker are installed."
@@ -574,7 +574,9 @@ if [ "$UPDATE" = 1 ]; then
       set -e
       # /opt/stalwart (the named volume) is unused by 1.x; it becomes /var/lib/stalwart
       cp -a /var/lib/stalwart/. /opt/stalwart/
-      cp -a /etc/stalwart/. /new-etc/'
+      cp -a /etc/stalwart/. /new-etc/
+      # Stalwart 1.x runs as user 2000, not root
+      chown -R 2000:2000 /opt/stalwart /new-etc'
     ok "Moved the mail server's data into the backed-up volumes"
   fi
 fi

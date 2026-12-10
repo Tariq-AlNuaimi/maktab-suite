@@ -19,6 +19,14 @@ x-chatwoot-env: &chatwoot-env
   ACTIVE_STORAGE_SERVICE: local
   RAILS_LOG_TO_STDOUT: "true"
   DISABLE_TELEMETRY: "true"
+  # outgoing e-mail (replies, notifications): SMTP_* in .env
+  SMTP_ADDRESS: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_ENABLE_STARTTLS_AUTO: ${SMTP_STARTTLS:-true}
+  SMTP_SSL: ${SMTP_SSL:-false}
+  MAILER_SENDER_EMAIL: ${SMTP_FROM:-}
   # read by config/chatwoot/maktab-brand.rb
   SUITE_NAME: ${SUITE_NAME}
   MAKTAB_DOMAIN: ${DOMAIN}

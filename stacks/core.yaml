@@ -15,6 +15,16 @@ x-authentik-env: &authentik-env
   AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
   AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
   AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+  # outgoing e-mail (password resets): SMTP_* in .env
+  AUTHENTIK_EMAIL__HOST: ${SMTP_HOST:-localhost}
+  AUTHENTIK_EMAIL__PORT: ${SMTP_PORT:-587}
+  AUTHENTIK_EMAIL__USERNAME: ${SMTP_USER:-}
+  AUTHENTIK_EMAIL__PASSWORD: ${SMTP_PASSWORD:-}
+  AUTHENTIK_EMAIL__USE_TLS: ${SMTP_STARTTLS:-true}
+  AUTHENTIK_EMAIL__USE_SSL: ${SMTP_SSL:-false}
+  AUTHENTIK_EMAIL__FROM: ${SMTP_FROM:-no-reply@localhost}
+  # the blueprint offers password resets only when e-mail is set up
+  SMTP_HOST: ${SMTP_HOST:-}
   AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
   # read by the blueprint in config/authentik/blueprints
   DOMAIN: ${DOMAIN}

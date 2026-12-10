@@ -23,6 +23,25 @@ occ user_oidc:provider Authentik \
   --mapping-display-name=name \
   --mapping-email=email >/dev/null || echo "warn: Maktab sign-in not configured"
 
+# Outgoing e-mail from SMTP_* in the suite's settings (none: leave Nextcloud's own).
+if [ -n "${MAKTAB_SMTP_HOST:-}" ]; then
+  occ config:system:set mail_smtpmode --value=smtp >/dev/null || true
+  occ config:system:set mail_smtphost --value="$MAKTAB_SMTP_HOST" >/dev/null || true
+  occ config:system:set mail_smtpport --value="${MAKTAB_SMTP_PORT:-587}" --type=integer >/dev/null || true
+  # STARTTLS is used whenever the server offers it; "ssl" is TLS from the start (465)
+  if [ "${MAKTAB_SMTP_SSL:-false}" = true ]; then smtp_secure=ssl; else smtp_secure=""; fi
+  occ config:system:set mail_smtpsecure --value="$smtp_secure" >/dev/null || true
+  if [ -n "${MAKTAB_SMTP_USER:-}" ]; then
+    occ config:system:set mail_smtpauth --value=true --type=boolean >/dev/null || true
+    occ config:system:set mail_smtpname --value="$MAKTAB_SMTP_USER" >/dev/null || true
+    occ config:system:set mail_smtppassword --value="${MAKTAB_SMTP_PASSWORD:-}" >/dev/null || true
+  fi
+  if [ -n "${MAKTAB_SMTP_FROM:-}" ]; then
+    occ config:system:set mail_from_address --value="${MAKTAB_SMTP_FROM%@*}" >/dev/null || true
+    occ config:system:set mail_domain --value="${MAKTAB_SMTP_FROM#*@}" >/dev/null || true
+  fi
+fi
+
 # No Nextcloud welcome tour on first sign-in (Drive is one app of the suite).
 occ app:disable firstrunwizard >/dev/null 2>&1 || true
 

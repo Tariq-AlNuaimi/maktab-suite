@@ -46,6 +46,8 @@ services:
       # the mail store and the settings the setup wizard saves (both backed up)
       - stalwart:/var/lib/stalwart
       - stalwart-config:/etc/stalwart
+      # the HTTPS certificate for mail.DOMAIN, copied from Traefik by scripts/mail-cert.sh
+      - stalwart-tls:/etc/stalwart/tls:ro
     labels:
       - traefik.enable=true
       - traefik.http.routers.mailadmin.rule=Host(`mailadmin.${DOMAIN}`)
@@ -252,6 +254,15 @@ services:
       FORCE_SSL: "true"
       DATABASE_URL: ${DOCUSEAL_DB_URL}
       SECRET_KEY_BASE: ${DOCUSEAL_SECRET_KEY_BASE}
+      # outgoing e-mail (signing requests), applied by config/docuseal/maktab.rb
+      # only when set, so DocuSeal's own e-mail settings page works otherwise
+      MAKTAB_SMTP_HOST: ${SMTP_HOST:-}
+      MAKTAB_SMTP_PORT: ${SMTP_PORT:-587}
+      MAKTAB_SMTP_USER: ${SMTP_USER:-}
+      MAKTAB_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAKTAB_SMTP_FROM: ${SMTP_FROM:-}
+      MAKTAB_SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      MAKTAB_SMTP_SSL: ${SMTP_SSL:-false}
     volumes:
       - docuseal:/data
       - ./config/docuseal/maktab.rb:/app/config/initializers/maktab.rb:ro
@@ -302,6 +313,7 @@ services:
 volumes:
   stalwart:
   stalwart-config:
+  stalwart-tls:
   jitsi-web:
   jitsi-prosody:
   synapse:

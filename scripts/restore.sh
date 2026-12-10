@@ -110,7 +110,6 @@ else
   echo "-> keeping this server's settings file (its secrets match the backup's)"
 fi
 setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
-ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"
 TAR_IMAGE="$(setting POSTGRES_IMAGE)"; TAR_IMAGE="${TAR_IMAGE:-pgvector/pgvector:0.8.7-pg17}"
 
 echo "-> stopping the suite"
@@ -122,20 +121,23 @@ if [ -n "$leftover" ]; then docker stop $leftover >/dev/null; fi
 docker compose up --no-start >/dev/null   # (re)creates every volume, empty if new
 
 echo "-> volumes"
+new_format=0
+for d in "$SRC"/delta-maktab_*; do [ -e "$d" ] && new_format=1; done
 for f in "$SRC"/maktab_*.tar.gz "$SRC"/maktab_*.tar.gz.gpg; do
   [ -e "$f" ] || continue
   f="${f%.gpg}"
   vol="$(basename "$f" .tar.gz)"
   d="$SRC/delta-$vol.tar.gz"
+  # GNU tar reads both formats: a live copy plus the changes taken with the app
+  # paused (delta-*, GNU incremental), and a backup made before December 2026 (one
+  # copy, taken paused).
+  src "$f" | docker run --rm -i --entrypoint bash -v "$vol":/v "$TAR_IMAGE" \
+    -c 'set -o pipefail; find /v -mindepth 1 -delete && gzip -dc | tar --listed-incremental=/dev/null --numeric-owner -xf - -C /v'
   if [ -e "$d" ] || [ -e "$d.gpg" ]; then
-    # a live copy and the changes taken with the app paused (GNU tar incremental)
-    src "$f" | docker run --rm -i --entrypoint bash -v "$vol":/v "$TAR_IMAGE" \
-      -c 'set -o pipefail; find /v -mindepth 1 -delete && gzip -dc | tar --listed-incremental=/dev/null --numeric-owner -xf - -C /v'
     src "$d" | docker run --rm -i --entrypoint bash -v "$vol":/v "$TAR_IMAGE" \
       -c 'set -o pipefail; gzip -dc | tar --listed-incremental=/dev/null --numeric-owner -xf - -C /v'
-  else   # a backup made before December 2026: one copy, taken paused
-    src "$f" | docker run --rm -i -v "$vol":/v "$ALPINE" \
-      sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v'
+  elif [ "$new_format" = 1 ]; then
+    echo "The backup has no delta-$vol.tar.gz: it is incomplete." >&2; exit 1
   fi
   echo "   $vol"
 done

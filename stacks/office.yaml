@@ -30,6 +30,13 @@ x-nextcloud: &nextcloud
     MAKTAB_DOMAIN: ${DOMAIN}
     SUITE_NAME: ${SUITE_NAME}
     NEXTCLOUD_OIDC_CLIENT_SECRET: ${NEXTCLOUD_OIDC_CLIENT_SECRET}
+    # outgoing e-mail, applied by config/nextcloud/before-starting.sh
+    MAKTAB_SMTP_HOST: ${SMTP_HOST:-}
+    MAKTAB_SMTP_PORT: ${SMTP_PORT:-587}
+    MAKTAB_SMTP_USER: ${SMTP_USER:-}
+    MAKTAB_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAKTAB_SMTP_FROM: ${SMTP_FROM:-}
+    MAKTAB_SMTP_SSL: ${SMTP_SSL:-false}
   depends_on:
     db-init:
       condition: service_completed_successfully

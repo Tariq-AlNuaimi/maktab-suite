@@ -139,6 +139,27 @@ Sign in at `https://mailadmin.example.om` as `admin` with
 the **DKIM** and **DMARC** records it shows into your DNS. Mail clients
 (Thunderbird, phones) connect to `mail.example.om` on IMAP 993 and SMTP 465/587.
 
+**Certificate for IMAP and SMTP.** Traefik already gets a trusted certificate for
+`mail.example.om` (the webmail site). Every 5 minutes `scripts/check.sh` copies it
+to the mail server (`scripts/mail-cert.sh`), renewals included. Tell Stalwart to
+use it once: in the mail admin, **Settings → TLS → Certificates**, add a
+certificate whose certificate file is `/etc/stalwart/tls/fullchain.pem` and whose
+private key file is `/etc/stalwart/tls/privkey.pem`. Until then mail apps warn
+about the certificate. Check with
+`openssl s_client -connect mail.example.om:993 -servername mail.example.om`.
+(This step is not covered by the automated tests; Stalwart's own ACME support is
+an alternative.)
+
+**E-mail from the apps.** Set the `SMTP_*` settings in `.env` (host, port, user,
+password, sender address) and re-run `sudo bash install.sh`. The apps then send
+their e-mail through that server: the sign-in page offers **Forgot password?**
+(a reset link by e-mail; two-factor sign-in still applies after it), and Drive,
+Sign and Help Desk send notifications. Use your Stalwart server (create a mailbox
+such as `no-reply@example.om`, host `mail.example.om`, port 587) or any SMTP
+provider. With no `SMTP_HOST` the apps send no e-mail and the sign-in page has no
+reset link; an admin resets passwords in Authentik. Test with
+`docker compose exec authentik-worker ak test_email you@example.om`.
+
 Chat user IDs look like `@name:example.om`. Element's desktop and phone apps
 sign in with just `example.om` as the server; the portal publishes the
 discovery files that point them to `matrix.example.om`.
