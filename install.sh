@@ -159,7 +159,11 @@ UPDATE=0
 if [ "$UPDATE" = 0 ] && [ -d .git ] && [ -z "${MAKTAB_UPDATED:-}" ] && [ -z "${MAKTAB_BRANCH:-}" ] \
   && [ "${MAKTAB_CHANNEL:-stable}" = stable ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
   before="$(git rev-parse HEAD)"
-  use_release "$SELF_DIR" stable ""
+  # a first install trusts the release signers of the copy it was started from
+  signers=""
+  if [ -f .github/release-signers ]; then signers="$(mktemp)"; cp .github/release-signers "$signers"; fi
+  use_release "$SELF_DIR" stable "$signers"
+  [ -n "$signers" ] && rm -f "$signers"
   if [ "$(git rev-parse HEAD)" != "$before" ]; then
     MAKTAB_UPDATED=1 exec bash "$SELF_DIR/install.sh" "${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}"
   fi

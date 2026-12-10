@@ -7,7 +7,8 @@ Servers on the default channel (`MAKTAB_CHANNEL=stable`) install a release only 
 2. every GitHub check on the tagged commit finished as success, skipped or neutral;
 3. if the version the server already runs ships `.github/release-signers`, the tag is
    signed with an SSH key listed there, so a new signer must ship in one release before
-   it can sign the next.
+   it can sign the next. A first install checks against the list in the copy it was
+   started from. `release.yml` also refuses to publish a tag that is not signed.
 
 **The signers file does not exist yet.** Until a release ships one, servers check CI
 but not signatures. Add the maintainer's key (below) before the first release.
@@ -32,6 +33,6 @@ but not signatures. Add the maintainer's key (below) before the first release.
 
 ## Adding or removing a signer
 
-Edit `.github/release-signers` (one `email namespaces="git" ssh-ed25519 AAAA...` line
-per key) in a normal commit, and release it signed by a key that is already trusted.
+Edit `.github/release-signers` (one `<name> namespaces="git" ssh-ed25519 AAAA...` line
+per key; the name is only a label, for example the GitHub username) in a normal commit, and release it signed by a key that is already trusted.
 Removing a key takes effect for servers once they run the release that removed it.

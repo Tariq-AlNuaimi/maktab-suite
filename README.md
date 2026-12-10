@@ -402,8 +402,11 @@ on a test server before releases, not in CI.
 What that means for you:
 
 - Try it on a spare server first, and test a restore before you rely on it.
-- Servers install **signed releases that passed CI** by default (`MAKTAB_CHANNEL=stable`,
-  see [Updates](#updates)); until the first release is published they follow `main`.
+- Servers install **releases whose commit passed CI** by default (`MAKTAB_CHANNEL=stable`,
+  see [Updates](#updates)). Once the suite ships a list of release signers
+  (`.github/release-signers`), the release tag must also be signed by one of them,
+  checked against the list the server already has (a first install trusts the list
+  in the copy it was started from).
   How releases are cut and signed: [.github/RELEASING.md](.github/RELEASING.md).
   To stop updates entirely, set `MAKTAB_CHANNEL=hold`.
 - An update always takes a backup first and tells you how to roll back
