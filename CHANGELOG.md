@@ -25,7 +25,7 @@ version adds apps or features, a **patch** version fixes things. Re-run
 - Drive (Nextcloud) is in maintenance mode only while its own data is copied, not for
   the whole backup.
 - Health checks for Traefik, Nextcloud, Grist, Vikunja, Wiki.js, LimeSurvey, Odoo,
-  Chatwoot, DocuSeal, Roundcube, Jitsi, Penpot, Ollama, the portal and the socket
+  Chatwoot, DocuSeal, Roundcube, Jitsi (web, video bridge), Penpot, Ollama, the portal and the socket
   proxy (Authentik, Synapse, Stalwart, Collabora, Mattermost and others have them in
   their images), so the update health gate and automatic rollback see a broken app,
   not only a stopped one.

@@ -187,7 +187,11 @@ jobs:
           # apps a running backup or update has paused are not reported
           docker compose pause wikijs
           ! ./scripts/check.sh --quiet
-          (flock 9; echo "backup $(date +%s)" > .maktab.lock; ./scripts/check.sh --quiet) 9>>.maktab.lock
+          # hold the lock as backup.sh does
+          bash -c 'exec 9>>.maktab.lock; flock 9; : > .maktab.lock; echo "backup $(date +%s)" >&9; sleep 60' &
+          holder=$!; sleep 3
+          bash -x ./scripts/check.sh --quiet 2> /tmp/check.trace || { grep -nE 'flock|busy|lock' /tmp/check.trace; ls -la .maktab.lock; cat .maktab.lock; exit 1; }
+          kill "$holder"
           docker compose unpause wikijs
       - name: An update refuses to run without a backup
         run: |

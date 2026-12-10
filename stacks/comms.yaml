@@ -139,12 +139,6 @@ services:
 
   jitsi-jicofo:
     image: jitsi/jicofo:${JITSI_TAG}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8888/about/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 120s
     restart: unless-stopped
     mem_limit: 1g
     profiles: [comms, all]
@@ -240,7 +234,7 @@ services:
   docuseal:
     image: ${DOCUSEAL_IMAGE}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:3000/ || exit 1"]
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:3000/up || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
