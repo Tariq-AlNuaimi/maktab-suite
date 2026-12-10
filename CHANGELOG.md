@@ -7,13 +7,6 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
-### Fixed
-
-- Publishing a release waits for checks still running on the tagged commit instead
-  of failing, and pushing a tag no longer starts a second CI run.
-- `MAKTAB_CHANNEL=hold bash install.sh` on an installed server is honoured again;
-  the update read the channel from `.env` only. CI tests it with a newer tag present.
-
 ## [0.1.1] - 2026-12-10
 
 First tagged and signed release.
@@ -133,6 +126,10 @@ First tagged and signed release.
 
 ### Fixed
 
+- Publishing a release waits for checks still running on the tagged commit instead
+  of failing, and pushing a tag no longer starts a second CI run.
+- `MAKTAB_CHANNEL=hold bash install.sh` on an installed server is honoured again;
+  the update read the channel from `.env` only. CI tests it with a newer tag present.
 - An update now waits until every app is healthy; if one is not, it offers to roll
   back (`MAKTAB_AUTO_ROLLBACK=1` does it unattended). A failed update always prints
   the rollback command. Images replaced by an update are removed afterwards.
