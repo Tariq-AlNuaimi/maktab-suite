@@ -93,6 +93,16 @@ jobs:
             for _ in $(seq 1 60); do code=$(probe "$1" "$2" || true); case "$code" in 2??|3??) break ;; esac; sleep 5; done
             echo "$1 -> $code"; case "$code" in 2??|3??) ;; *) exit 1 ;; esac
           done
+      - name: Password sign-ins need the suite sign-in first
+        run: |
+          bash .github/ci/gated.sh maktab.localhost <<'LIST'
+          gated GET  wiki /login
+          gated POST wiki /graphql
+          gated GET  survey /index.php/admin
+          open  GET  wiki /
+          open  GET  survey /
+          open  GET  tasks /
+          LIST
       - name: Back up and restore
         run: |
           sql() { docker compose exec -T postgres psql -tA -U postgres -d "$1" -c "$2"; }
@@ -239,6 +249,27 @@ jobs:
         run: |
           for _ in $(seq 1 60); do ./scripts/check.sh --quiet >/dev/null && break; sleep 10; done
           ./scripts/check.sh
+      - name: Password sign-ins need the suite sign-in first
+        run: |
+          case "${{ matrix.bundle }}" in
+            office) list='gated GET cloud /login
+          gated GET pdf /
+          gated GET records /
+          open GET cloud /status.php' ;;
+            comms) list='gated GET mail /
+          gated GET mailadmin /
+          gated GET sign /sign_in
+          gated GET sign /password/new
+          open GET sign /s/not-a-real-link' ;;
+            business) list='gated GET erp /web/login
+          gated GET helpdesk /app/login
+          gated POST helpdesk /auth/sign_in
+          open GET helpdesk /widget?website_token=none' ;;
+            dev) list='gated GET git /user/login
+          open GET git /' ;;
+            *) list='' ;;
+          esac
+          printf '%s\n' "$list" | sed 's/^ *//' | bash .github/ci/gated.sh maktab.localhost
       - name: Logs on failure
         if: failure()
         run: |

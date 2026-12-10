@@ -146,6 +146,12 @@ services:
       - traefik.http.middlewares.bar-helpdesk.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.helpdesk.middlewares=bar-helpdesk
       - traefik.http.routers.helpdesk.entrypoints=websecure
+      # the chat widget and help center stay open to customers; the agents' app and
+      # Chatwoot's own sign-in only after the suite sign-in
+      - traefik.http.routers.helpdesk-agents.rule=Host(`helpdesk.${DOMAIN}`) && (PathPrefix(`/app`) || PathPrefix(`/auth`) || PathPrefix(`/super_admin`))
+      - traefik.http.routers.helpdesk-agents.entrypoints=websecure
+      - traefik.http.routers.helpdesk-agents.service=helpdesk
+      - traefik.http.routers.helpdesk-agents.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-helpdesk
       - traefik.http.services.helpdesk.loadbalancer.server.port=3000
 
   chatwoot-sidekiq:

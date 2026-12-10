@@ -67,6 +67,12 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ### Security
 
+- Webmail, the Wiki's API (where a password sign-in can also be sent), Sign's own
+  sign-in and password reset, and the Help Desk agents' app and sign-in API now open
+  only after the suite sign-in, with two-factor. Survey forms, the Help Desk widget
+  and help center, and Sign's signing links stay open to outsiders by design; the
+  README lists them. Chatwoot's phone app needs `MAKTAB_LOCAL_LOGIN=open`. CI checks
+  every gated and open address for each bundle.
 - Odoo accepts only sign-in tokens issued to Odoo: a token another suite app received
   no longer signs its holder in to Odoo.
 - Traefik reads containers through a read-only Docker socket proxy instead of the

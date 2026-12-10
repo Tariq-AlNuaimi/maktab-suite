@@ -301,17 +301,26 @@ The `db-init` service creates its database automatically.
 - By default every suite account can open every app. `MAKTAB_APP_ACCESS=groups` in
   `.env` limits each app to the members of its group in Authentik (`app-drive`,
   `app-erp`, `app-chat`, `app-tasks`, `app-wiki`, `app-design`, `app-git`, and `app-web`
-  for the apps behind the shared gateway: Docs, PDF, Records, Mail, Meet, Sign,
-  Survey, Help Desk and AI, which are allowed or refused together). Administrators
-  can always open every app. Admin tools keep a second lock: Mail admin needs the
+  for everything behind the shared gateway, which is allowed or refused together:
+  PDF, Records, Diagrams, Whiteboard, AI, Webmail, Mail admin, Meet, the Office admin
+  console, and the staff side of Sign, Help Desk and Survey). Administrators can
+  always open every app. Admin tools keep a second lock: Mail admin needs the
   Stalwart admin password and the AI assistant has its own admin account.
+- **Open to the public by design** (no suite sign-in): survey forms for respondents,
+  the Help Desk chat widget and help center for customers, Sign's signing links for
+  outside signers and Drive's public share links. (The Wiki's Guests group has no
+  access; giving it some in Wiki admin, Groups, makes those pages public.) Meet rooms too with `MAKTAB_MEET_ACCESS=open`.
+  Everything else needs the suite sign-in, with two-factor.
 - Odoo accepts only sign-in tokens issued to Odoo, not a token another suite app
   received (Odoo's own OAuth module does not check this).
 - Chat does not federate with other Matrix servers unless you allow them:
   `MATRIX_FEDERATION=matrix.org,partner.om` for a list, or `*` for all.
-- The apps' own admin sign-in pages (Odoo, Drive, Code, Wiki, Surveys) and the Office
-  admin console open only after the suite sign-in, so they are behind two-factor
-  sign-in too. If single sign-on is broken, `MAKTAB_LOCAL_LOGIN=open` in `.env` (then
+- The apps' own password sign-ins open only after the suite sign-in, so they are
+  behind two-factor sign-in too: Odoo, Drive, Code, Wiki (its sign-in page and its
+  API), Survey admin, Sign (DocuSeal's sign-in and password reset), Help Desk (the
+  agents' app and Chatwoot's sign-in API, so Chatwoot's phone app needs
+  `MAKTAB_LOCAL_LOGIN=open`) and the whole Webmail site. CI checks each of these
+  addresses for every bundle. If single sign-on is broken, `MAKTAB_LOCAL_LOGIN=open` in `.env` (then
   `docker compose up -d`) opens them until you set it back.
 - No app accepts an account password from a script or sync app: Drive's sync apps
   and WebDAV need app passwords, Code's API and Git over HTTPS need access tokens,

@@ -90,7 +90,8 @@ services:
       - traefik.http.middlewares.bar-mail.plugin.maktabbar.app=mail
       - traefik.http.middlewares.bar-mail.plugin.maktabbar.domain=${DOMAIN}
       - traefik.http.middlewares.bar-mail.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
-      - traefik.http.routers.mail.middlewares=bar-mail
+      # webmail only after the suite sign-in (mail apps use IMAP/SMTP, not this site)
+      - traefik.http.routers.mail.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-mail
       - traefik.http.routers.mail.entrypoints=websecure
       - traefik.http.services.mail.loadbalancer.server.port=80
 
@@ -266,6 +267,12 @@ services:
       - traefik.http.middlewares.bar-sign.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.sign.middlewares=bar-sign
       - traefik.http.routers.sign.entrypoints=websecure
+      # signing links stay open to outside signers; DocuSeal's own sign-in and
+      # password reset only after the suite sign-in
+      - traefik.http.routers.sign-login.rule=Host(`sign.${DOMAIN}`) && (Path(`/sign_in`) || PathPrefix(`/password`) || PathPrefix(`/users`) || PathPrefix(`/setup`))
+      - traefik.http.routers.sign-login.entrypoints=websecure
+      - traefik.http.routers.sign-login.service=sign
+      - traefik.http.routers.sign-login.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-sign
       - traefik.http.services.sign.loadbalancer.server.port=3000
 
   # One-time: creates the organisation and first admin, so DocuSeal's own

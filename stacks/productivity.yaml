@@ -86,8 +86,9 @@ services:
       - traefik.http.middlewares.bar-wiki.plugin.maktabbar.bundles=${COMPOSE_PROFILES:-}
       - traefik.http.routers.wiki.middlewares=bar-wiki
       - traefik.http.routers.wiki.entrypoints=websecure
-      # the Wiki's own password form (/login?all=1) only after the suite sign-in
-      - traefik.http.routers.wiki-login.rule=Host(`wiki.${DOMAIN}`) && Path(`/login`)
+      # the Wiki's own password form (/login?all=1), and its API (where a password
+      # sign-in can also be sent), only after the suite sign-in
+      - traefik.http.routers.wiki-login.rule=Host(`wiki.${DOMAIN}`) && (Path(`/login`) || Path(`/graphql`))
       - traefik.http.routers.wiki-login.entrypoints=websecure
       - traefik.http.routers.wiki-login.service=wiki
       - traefik.http.routers.wiki-login.middlewares=${MAKTAB_LOCAL_LOGIN:-sso}@docker,bar-wiki
