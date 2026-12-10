@@ -264,11 +264,11 @@ jobs:
           gated GET mailadmin /
           gated GET sign /sign_in
           gated GET sign /password/new
-          open GET sign /s/not-a-real-link' ;;
+          open GET sign /up' ;;
             business) list='gated GET erp /web/login
           gated GET helpdesk /app/login
           gated POST helpdesk /auth/sign_in
-          open GET helpdesk /widget?website_token=none' ;;
+          open GET helpdesk /api' ;;
             dev) list='gated GET git /user/login
           open GET git /' ;;
             *) list='' ;;
