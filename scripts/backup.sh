@@ -2,9 +2,11 @@
 # Back up the whole suite into one private folder:
 #   postgres-globals.sql.gz  the database roles
 #   db-<name>.sql.gz     each database
-#   <volume>.tar.gz      each data volume
-#                        (each app is paused while its databases and volumes are
-#                        copied, so they match; see "apps" below)
+#   <volume>.tar.gz      each data volume, copied while its apps keep running
+#   delta-<volume>.tar.gz   what changed in it during that copy, taken with its
+#                        apps paused together with their databases, so the two
+#                        match; an app is paused for seconds, not for the whole
+#                        copy (see "apps" below)
 #   secrets.tar.gz       the settings file and credentials.txt (needed to restore)
 #   MANIFEST             the suite version (git commit) and app versions backed up
 #   SHA256SUMS           checksums, checked by restore.sh
@@ -46,7 +48,8 @@ if [ -z "${MAKTAB_LOCKED:-}" ]; then
   { : > .maktab.lock; echo "backup $(date +%s)"; } >&9
   export MAKTAB_LOCKED=1
 fi
-ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"
+# GNU tar (incremental copies) from the database image, which every install has
+TAR_IMAGE="$(setting POSTGRES_IMAGE)"; TAR_IMAGE="${TAR_IMAGE:-pgvector/pgvector:0.8.7-pg17}"
 ALERT_URL="$(setting BACKUP_ALERT_URL)"
 # Encryption: with a key file (BACKUP_KEY_FILE, default ./backup.key, made by the
 # installer), every file except MANIFEST and SHA256SUMS is encrypted (GnuPG,
@@ -94,6 +97,7 @@ finish() {
   resume; nc_maint off || true
   gpgconf --kill gpg-agent >/dev/null 2>&1 || true
   rm -rf -- "$GNUPGHOME"
+  [ -z "${SNAP:-}" ] || rm -rf -- "$SNAP"
   if [ "$rc" -ne 0 ] && [ "${LOCAL_OK:-0}" = 1 ]; then
     echo "COPY FAILED (exit $rc): the backup in $DEST is complete, but copying it off this server failed." >&2
     set_status offsite failed
@@ -139,9 +143,25 @@ skip="$(setting BACKUP_SKIP_VOLUMES)"; skip="${skip:-maktab_ollama}"
 skipped() { case " ${skip//,/ } " in *" $1 "*) return 0 ;; esac; return 1; }
 # copy one volume (its apps must be paused); streamed out, so the file belongs to
 # whoever runs the backup, with umask 077 (fast compression keeps the pause short)
-copy_volume() {
-  docker run --rm -v "$1":/v:ro "$ALPINE" sh -c 'set -o pipefail; tar cf - -C /v . | gzip -1' | sink "$DEST/$1.tar.gz"
+# A volume is copied in two passes: all of it while its apps keep running
+# (copy_live), then, with them paused, what changed since (copy_delta). Restoring
+# applies both in turn (restore.sh), which also removes files deleted meanwhile.
+SNAP="$(mktemp -d)"   # the incremental state between the two passes
+copy_live() { # <volume>
+  docker run --rm --entrypoint bash -v "$1":/v:ro -v "$SNAP":/snap "$TAR_IMAGE" -c '
+    set -o pipefail
+    # files that change while they are read are fine here: the delta has them
+    { tar --listed-incremental="/snap/$0" --no-check-device --numeric-owner \
+        --warning=no-file-changed --warning=no-file-removed --warning=no-file-shrunk \
+        -cf - -C /v . || [ $? -eq 1 ]; } | gzip -1' "$1" | sink "$DEST/$1.tar.gz"
   src "$DEST/$1.tar.gz" | gzip -t
+}
+copy_delta() { # <volume>, its apps paused
+  docker run --rm --entrypoint bash -v "$1":/v:ro -v "$SNAP":/snap "$TAR_IMAGE" -c '
+    set -o pipefail
+    tar --listed-incremental="/snap/$0" --no-check-device --numeric-owner -cf - -C /v . | gzip -1' "$1" \
+    | sink "$DEST/delta-$1.tar.gz"
+  src "$DEST/delta-$1.tar.gz" | gzip -t
 }
 dump_db() {
   docker compose exec -T postgres pg_dump -U postgres --create "$1" | gzip | sink "$DEST/db-$1.sql.gz"
@@ -154,10 +174,11 @@ done_vols=" "
 echo "-> database roles"
 docker compose exec -T postgres pg_dumpall -U postgres --globals-only --clean --if-exists | gzip | sink "$DEST/postgres-globals.sql.gz"
 
-# One app at a time: its containers (compose services named <role> or <role>-*,
-# where <role> owns its databases) and every container sharing their volumes are
-# paused while both its databases and its volumes are copied, so the two match.
-echo "-> apps (each paused while its databases and volumes are copied)"
+# One app at a time: its volumes are copied while it runs, then its containers
+# (compose services named <role> or <role>-*, where <role> owns its databases)
+# and every container sharing their volumes are paused while its databases are
+# dumped and what changed in its volumes is copied, so the two match.
+echo "-> apps (each paused only while its databases and latest changes are copied)"
 # (never the database server itself)
 services="$(docker compose ps --format '{{.Service}} {{.ID}}' | awk '$1 != "postgres"')"
 pg_id="$(docker compose ps -q postgres | cut -c1-12)"  # short IDs, as below
@@ -173,7 +194,8 @@ while read -r role dbs <&3; do
   for vol in $vols; do ids="$ids $(docker ps -q --filter "volume=$vol")"; done
   # shellcheck disable=SC2086  # lists of names
   paused="$(printf '%s\n' $ids | grep -vx "$pg_id" | sort -u | tr '\n' ' ' || true)"
-  # Nextcloud also keeps its caches in step: maintenance mode while it is copied
+  for vol in $vols; do skipped "$vol" || copy_live "$vol"; done
+  # Nextcloud also keeps its caches in step: maintenance mode while it is paused
   if [ "$role" = nextcloud ] && nc_running; then
     nc_maint on || { echo "Could not put Drive (Nextcloud) into maintenance mode." >&2; exit 1; }
   fi
@@ -182,7 +204,7 @@ while read -r role dbs <&3; do
   for db in $dbs; do dump_db "$db"; done
   for vol in $vols; do
     if skipped "$vol"; then continue; fi
-    copy_volume "$vol"; done_vols="$done_vols$vol "
+    copy_delta "$vol"; done_vols="$done_vols$vol "
   done
   resume
   if [ "$role" = nextcloud ]; then nc_maint off || true; fi
@@ -197,11 +219,12 @@ echo "-> other volumes"
 for vol in $(docker volume ls --format '{{.Name}}' | grep '^maktab_' | grep -v '^maktab_postgres$'); do
   case "$done_vols" in *" $vol "*) continue ;; esac
   if skipped "$vol"; then echo "   $vol (skipped)"; continue; fi
-  # pause the apps writing to this volume so the copy is consistent
+  # copy it live, then pause the apps writing to it for the changes since
+  copy_live "$vol"
   paused="$(docker ps -q --filter "volume=$vol" | tr '\n' ' ')"
   # shellcheck disable=SC2086
   if [ -n "$paused" ]; then docker pause $paused >/dev/null; fi
-  copy_volume "$vol"
+  copy_delta "$vol"
   resume
   echo "   $vol"
 done

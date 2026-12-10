@@ -225,9 +225,10 @@ updates take turns (`.maktab.lock`); a failed backup is reported to `MONITOR_URL
 one succeeds. Each backup holds every
 database and every data volume, your `.env` and `credentials.txt`, a `MANIFEST` with the suite
 version and app versions it was taken with, and checksums. Apps are backed up one at a
-time: each is paused while **both** its databases and its files are copied, so the two
-always match (seconds for most apps, minutes for a large Drive, so it runs at night;
-Drive is also in maintenance mode while its own files are copied).
+time: its files are copied while it keeps running, then it is paused (Drive also in
+maintenance mode) while its databases are dumped and the files that changed meanwhile
+are copied, so the two always match. An app is paused for that last part only:
+seconds, even for a large Drive. Each backup still holds a full copy, so it runs at night.
 `./scripts/restore.sh backups/<date>` checks the checksums, then replaces all data
 with the backup; it also works on a fresh server after cloning this repository (if
 the installer already ran there, add `--with-settings`: the restored apps need the

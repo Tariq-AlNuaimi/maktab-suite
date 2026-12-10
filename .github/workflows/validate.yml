@@ -120,6 +120,8 @@ jobs:
           test -s backups/ci/postgres-globals.sql.gz.gpg && test -s backups/ci/db-ci_check.sql.gz.gpg
           test -s backups/ci/secrets.tar.gz.gpg
           ! gzip -t backups/ci/secrets.tar.gz.gpg 2>/dev/null
+          # each volume: a live copy and the changes taken with its apps paused
+          test -s backups/ci/maktab_vikunja-files.tar.gz.gpg && test -s backups/ci/delta-maktab_vikunja-files.tar.gz.gpg
           (cd backups/ci && sha256sum -c --quiet SHA256SUMS)
           grep -qx "suite_commit=$(git rev-parse HEAD)" backups/ci/MANIFEST
           # change both, then restore: the backup's values must come back
@@ -235,9 +237,29 @@ jobs:
           from authentik.core.models import Group, User
           Group.objects.get(name="app-web").users.add(User.objects.get(username="e2e-user"))'
           bash .github/ci/sso-e2e.sh maktab.localhost survey e2e-user /tmp/e2e.pw /index.php/admin
+      - name: Restore onto a fresh server (new folder, no volumes, only the backup and its key)
+        run: |
+          # the CI install's throwaway backup key, passed with --key as on a new server
+          cp -r backups/ci /tmp/ci-backup && cp backup.key /tmp/ci-backup.key
+          docker compose down --remove-orphans
+          docker volume ls -q --filter label=com.docker.compose.project=maktab | xargs -r docker volume rm
+          [ -z "$(docker volume ls -q --filter label=com.docker.compose.project=maktab)" ]
+          git clone -q "$PWD" /tmp/fresh && cd /tmp/fresh
+          test ! -e .env && test ! -e backup.key && test ! -e credentials.txt
+          MAKTAB_RESTORE_YES=1 ./scripts/restore.sh --key /tmp/ci-backup.key /tmp/ci-backup
+          test -s .env && test -s credentials.txt
+          [ "$(docker compose exec -T postgres psql -tA -U postgres -d ci_check -c 'SELECT v FROM t')" = before ]
+          [ "$(docker run --rm -v maktab_vikunja-files:/v alpine:3.24.4 cat /v/ci-check.txt)" = before ]
+          code=000
+          for _ in $(seq 1 60); do code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve auth.maktab.localhost:443:127.0.0.1 https://auth.maktab.localhost/-/health/live/ || true); [ "$code" = 200 ] && break; sleep 5; done
+          echo "auth on the fresh server -> $code"; [ "$code" = 200 ]
+          # the app whose files were restored is healthy too
+          docker compose up -d --wait --wait-timeout 600 vikunja
       - name: Logs on failure
         if: failure()
-        run: docker compose ps -a && docker compose logs --tail 80
+        run: |
+          docker compose ps -a && docker compose logs --tail 80
+          if [ -d /tmp/fresh ]; then cd /tmp/fresh && docker compose ps -a && docker compose logs --tail 80; fi
   bundles:
     # Every other bundle installs and becomes healthy (AI is left out: its model
     # download is too large for CI).

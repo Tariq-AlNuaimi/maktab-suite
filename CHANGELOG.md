@@ -20,6 +20,15 @@ version adds apps or features, a **patch** version fixes things. Re-run
 - An update whose apps stay unhealthy rolls back by itself when nobody is at the
   terminal; at a terminal the default answer is now to roll back
   (`MAKTAB_AUTO_ROLLBACK=0` keeps the new version).
+- Backups no longer take Drive (or any app) offline for the whole copy: each
+  volume is copied while its app runs, then the app is paused only while its
+  databases are dumped and the files that changed meanwhile are copied
+  (`delta-<volume>.tar.gz`). Older backups still restore.
+
+### Added
+
+- CI restores a backup onto a fresh server: a new folder with no settings and no
+  volumes, only the backup and its key (`restore.sh --key`).
 
 ### Fixed
 

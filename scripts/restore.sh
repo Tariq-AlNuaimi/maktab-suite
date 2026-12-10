@@ -111,6 +111,7 @@ else
 fi
 setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
 ALPINE="$(setting ALPINE_IMAGE)"; ALPINE="${ALPINE:-alpine:3.24.4}"
+TAR_IMAGE="$(setting POSTGRES_IMAGE)"; TAR_IMAGE="${TAR_IMAGE:-pgvector/pgvector:0.8.7-pg17}"
 
 echo "-> stopping the suite"
 docker compose down --remove-orphans
@@ -125,8 +126,17 @@ for f in "$SRC"/maktab_*.tar.gz "$SRC"/maktab_*.tar.gz.gpg; do
   [ -e "$f" ] || continue
   f="${f%.gpg}"
   vol="$(basename "$f" .tar.gz)"
-  src "$f" | docker run --rm -i -v "$vol":/v "$ALPINE" \
-    sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v'
+  d="$SRC/delta-$vol.tar.gz"
+  if [ -e "$d" ] || [ -e "$d.gpg" ]; then
+    # a live copy and the changes taken with the app paused (GNU tar incremental)
+    src "$f" | docker run --rm -i --entrypoint bash -v "$vol":/v "$TAR_IMAGE" \
+      -c 'set -o pipefail; find /v -mindepth 1 -delete && gzip -dc | tar --listed-incremental=/dev/null --numeric-owner -xf - -C /v'
+    src "$d" | docker run --rm -i --entrypoint bash -v "$vol":/v "$TAR_IMAGE" \
+      -c 'set -o pipefail; gzip -dc | tar --listed-incremental=/dev/null --numeric-owner -xf - -C /v'
+  else   # a backup made before December 2026: one copy, taken paused
+    src "$f" | docker run --rm -i -v "$vol":/v "$ALPINE" \
+      sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v'
+  fi
   echo "   $vol"
 done
 
