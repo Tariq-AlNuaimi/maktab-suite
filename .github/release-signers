@@ -1,3 +1,3 @@
 # Release signers: SSH keys allowed to sign release tags (vX.Y.Z). See .github/RELEASING.md.
 # Format: <label> namespaces="git" <public key>
-Tariq-AlNuaimi namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJ+uouELTKG7LWMm/KBZNgwyO9kOjCdUUpahGdNP0dz
+Tariq-AlNuaimi namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFfc4N16wHgLsR0pYrdQVCGxA1ewotrTcVuHhI/R5fkH maktab release
