@@ -7,6 +7,12 @@ version adds apps or features, a **patch** version fixes things. Re-run
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+Update from 0.1.1 with `sudo bash install.sh` as usual. The update moves the mail
+server's data into the backed-up volumes (see Fixed); take an off-server copy of the
+last backup first if you run the comms bundle.
+
 ### Changed
 
 - Drive (Nextcloud) may use 4 GB of memory, enough for about 50 active users
@@ -35,6 +41,11 @@ version adds apps or features, a **patch** version fixes things. Re-run
 - The mail server gets Traefik's trusted certificate for `mail.DOMAIN` for IMAP and
   SMTP, renewals included (`scripts/mail-cert.sh`, run by `check.sh`; one setting
   in the mail admin, DEPLOY.md section 7). The installer now installs `jq`.
+- The health check (`check.sh`) reports a newer signed release once a day
+  (`MONITOR_UPDATES=0` turns it off) and checks every site's certificate, not only
+  the sign-in site's.
+- `GITHUB_TOKEN` (any read-only token) lets an update ask GitHub about CI past the
+  anonymous limit of 60 requests an hour, which shared cloud IPs can use up.
 
 ### Fixed
 
@@ -44,6 +55,8 @@ version adds apps or features, a **patch** version fixes things. Re-run
   the mail server runs as.
 - The deployment checklist no longer asks for settings that are already the
   default (two-factor sign-in, Meet behind the sign-in, the Docker socket proxy).
+- Backups (local and off-site) no longer include the off-site tool's own cache volume.
+- The installer installs `python3`, which off-site backups need.
 
 ## [0.1.1] - 2026-12-10
 
@@ -239,6 +252,7 @@ version's settings (image pins and new secrets) properly.
   tightened to exact releases after 0.1.0).
 - Updates take a backup first and keep image versions you changed yourself.
 
-[Unreleased]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Tariq-AlNuaimi/maktab-suite/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Tariq-AlNuaimi/maktab-suite/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Tariq-AlNuaimi/maktab-suite/tree/10d053c

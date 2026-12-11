@@ -140,6 +140,8 @@ fi
 
 psql_q() { docker compose exec -T postgres psql -tAq -U postgres -d postgres -c "$1"; }
 skip="$(setting BACKUP_SKIP_VOLUMES)"; skip="${skip:-maktab_ollama}"
+# the off-site tool's own cache: rebuilt from the repository when needed
+skip="$skip,maktab_restic-cache"
 skipped() { case " ${skip//,/ } " in *" $1 "*) return 0 ;; esac; return 1; }
 # copy one volume (its apps must be paused); streamed out, so the file belongs to
 # whoever runs the backup, with umask 077 (fast compression keeps the pause short)

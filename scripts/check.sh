@@ -3,7 +3,9 @@
 #   - every app of the switched-on bundles is running (and healthy, if it has a check)
 #   - free disk space (MONITOR_MIN_FREE_PERCENT, default 10)
 #   - the HTTPS certificate is valid for 14 more days (renewal works), and the mail
-#     server has the current certificate for mail.DOMAIN (scripts/mail-cert.sh)
+#     server has the current certificate for mail.DOMAIN (scripts/mail-cert.sh);
+#     every other site's certificate is checked in Traefik's store
+#   - a newer signed release exists (once a day; MONITOR_UPDATES=0 turns it off)
 #   - the last nightly backup succeeded within 26 hours (if nightly backups run),
 #     the last backup did not fail, and, with BACKUP_REPOSITORY, the last copy off
 #     the server succeeded within 26 hours
@@ -76,6 +78,17 @@ case "$DOMAIN" in
     elif ! printf '%s\n' "$cert" | openssl x509 -noout -checkend $((14 * 86400)) >/dev/null; then
       problems+=("The HTTPS certificate for auth.$DOMAIN expires within 14 days: renewal is failing")
     else okay "certificate valid until $(printf '%s\n' "$cert" | openssl x509 -noout -enddate | cut -d= -f2)"; fi
+    # every other site's certificate too (Traefik gets one per site and renews
+    # each 30 days before it ends, so 14 days left means its renewal fails)
+    if command -v jq >/dev/null && store="$(docker compose exec -T traefik cat /letsencrypt/acme.json 2>/dev/null)"; then
+      n=0
+      while read -r host b64; do
+        [ -n "$b64" ] || continue; n=$((n + 1))
+        base64 -d <<< "$b64" 2>/dev/null | openssl x509 -noout -checkend $((14 * 86400)) >/dev/null 2>&1 ||
+          problems+=("The HTTPS certificate for $host expires within 14 days: renewal is failing")
+      done < <(jq -r '.[].Certificates[]? | "\(.domain.main) \(.certificate)"' <<< "$store" 2>/dev/null)
+      okay "$n site certificates checked"
+    fi
     ;;
 esac
 
@@ -101,6 +114,23 @@ fi
 # 5. the mail server's certificate (comms bundle on a real domain): copy Traefik's
 # certificate for mail.DOMAIN to the mail server, renewals included
 if ! out="$(./scripts/mail-cert.sh --quiet 2>&1)"; then problems+=("Mail server certificate: ${out:-failed}"); fi
+
+# 6. a newer signed release (stable channel; asks GitHub once a day).
+# MONITOR_UPDATES=0 turns this off.
+if [ "$(setting MONITOR_UPDATES)" != 0 ] && [ "$(setting MAKTAB_CHANNEL)" != main ] && [ -d .git ]; then
+  stamp=.git/maktab-release-check
+  if [ -z "$(find "$stamp" -mmin -1440 2>/dev/null)" ]; then
+    timeout 60 git fetch -q --tags --force origin 2>/dev/null && touch "$stamp"
+  fi
+  newest="$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+  running="$(git tag -l 'v*' --merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+  # only on a server that runs a release (not a copy of main, as in CI)
+  if [ -n "$running" ] && [ -n "$newest" ] && [ "$newest" != "$running" ] && [ -s .github/release-signers ] &&
+    git -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile=.github/release-signers \
+      verify-tag "$newest" >/dev/null 2>&1; then
+    problems+=("Release $newest is available (this server runs $running): read CHANGELOG.md, then run sudo bash install.sh")
+  elif [ -n "$running" ]; then okay "release $running is the newest"; fi
+fi
 
 url="$(setting MONITOR_URL)"
 if [ "${#problems[@]}" = 0 ]; then

@@ -201,7 +201,9 @@ Which version is "new" depends on `MAKTAB_CHANNEL` in `.env`:
 | `main`             | The latest commit on `main` (for testing; may be broken).                                                                                                                        |
 | `hold`             | Nothing: the code stays where it is (set automatically after a rolled-back update).                                                                                              |
 
-Until the first release is published, `stable` follows `main` and says so. A local change
+In a copy of the repository with no release yet, `stable` follows `main` and says so. If
+GitHub refuses the CI check (60 requests an hour per IP without a token), run the update
+with `GITHUB_TOKEN=<any read-only token>`. A local change
 to the suite's files stops an update until you commit or undo it.
 Every image is pinned to an exact release tag in `.env` (`*_IMAGE`, `*_TAG`;
 Excalidraw, which publishes no releases, is pinned by digest). An update moves only the versions you left at the default; a
@@ -233,7 +235,9 @@ seconds, even for a large Drive. Each backup still holds a full copy, so it runs
 with the backup; it also works on a fresh server after cloning this repository (if
 the installer already ran there, add `--with-settings`: the restored apps need the
 backup's secrets, and restore refuses to mix them). CI runs a whole backup,
-change and restore cycle on every push (with the `productivity` bundle).
+change and restore cycle on every push (with the `productivity` bundle), and a restore
+onto a fresh server; the other bundles' restores (Drive, ERP, Chat, Mail) are not
+tested in CI, so do a restore drill with your own bundles.
 
 A backup on the same disk does not survive losing the server. Set `BACKUP_REPOSITORY`
 in `.env` to a [restic](https://restic.net) repository (S3-compatible storage,

@@ -82,7 +82,9 @@ github_repo() { printf '%s' "$REPO_URL" | sed -n 's#^https://github.com/\([^/]*/
 ci_passed() { # <commit>: every CI check on GitHub finished successfully
   local repo json conclusions
   repo="$(github_repo)"; [ -n "$repo" ] || return 0   # not on GitHub: nothing to ask
-  json="$(curl -fsS -m 20 -H 'Accept: application/vnd.github+json' \
+  local auth=()   # GITHUB_TOKEN (any read-only token): past the anonymous limit of 60 an hour
+  [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  json="$(curl -fsS -m 20 -H 'Accept: application/vnd.github+json' "${auth[@]}" \
     "https://api.github.com/repos/$repo/commits/$1/check-runs?per_page=100")" || return 1
   conclusions="$(grep -o '"conclusion": *"[a-z_]*"' <<<"$json" | sed 's/.*"\([a-z_]*\)"$/\1/' | sort -u)"
   grep -qE '"status": *"(queued|in_progress|pending|waiting|requested)"' <<<"$json" && return 1
@@ -105,7 +107,7 @@ use_release() { # <dir> <channel> <signers file> [step]: check out the release t
   if [ "${4:-}" = step ]; then tag="$(cd "$1" && next_tag)"; else tag="$(cd "$1" && latest_tag)"; fi
   [ -n "$tag" ] || return 0   # already on the latest release
   sha="$(git -C "$1" rev-parse "$tag^{commit}")"
-  ci_passed "$sha" || die "Release $tag has not passed CI on GitHub (or GitHub could not be asked); nothing was changed. Try again later."
+  ci_passed "$sha" || die "Release $tag has not passed CI on GitHub (or GitHub could not be asked: on a shared IP its limit of 60 requests an hour may be used up; run with GITHUB_TOKEN=<a read-only token>); nothing was changed. Try again later."
   (cd "$1" && signature_ok "$tag" "$3") || die "Release $tag is not signed by a release signer known to this server; nothing was changed."
   git -C "$1" -c advice.detachedHead=false checkout -q "$tag"
   ok "Version $tag"
@@ -380,7 +382,7 @@ if [ "$LOCAL" = 0 ]; then
   export DEBIAN_FRONTEND=noninteractive
   if command -v apt-get >/dev/null 2>&1; then
     apt-get update -qq
-    apt-get install -y -qq ca-certificates curl git gnupg jq openssl ufw cron unattended-upgrades >/dev/null
+    apt-get install -y -qq ca-certificates curl git gnupg jq openssl python3 ufw cron unattended-upgrades >/dev/null
     ok "System packages"
   else
     warn "Not a Debian/Ubuntu server: make sure curl, git, openssl and Docker are installed."
