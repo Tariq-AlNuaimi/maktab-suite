@@ -98,9 +98,10 @@ services:
       - --accesslog=false
       # The Maktab bar, added to every app page (config/traefik/plugins-local)
       - --experimental.localPlugins.maktabbar.moduleName=github.com/maktab-suite/maktabbar
+    # MAKTAB_BIND_IP (optional) publishes 80/443 on one address only; empty = every address
     ports:
-      - "80:80"
-      - "443:443"
+      - "${MAKTAB_BIND_IP:-}${MAKTAB_BIND_IP:+:}80:80"
+      - "${MAKTAB_BIND_IP:-}${MAKTAB_BIND_IP:+:}443:443"
     volumes:
       - letsencrypt:/letsencrypt
       - ./config/traefik/plugins-local:/plugins-local:ro

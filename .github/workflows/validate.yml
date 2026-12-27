@@ -5,6 +5,10 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  # Some hosted runners keep a proxy on 127.0.0.2:443, so publishing on every
+  # address fails ("address already in use"). Every CI probe goes to 127.0.0.1.
+  MAKTAB_BIND_IP: 127.0.0.1
 jobs:
   compose:
     runs-on: ubuntu-latest
